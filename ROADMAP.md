@@ -41,4 +41,4 @@ the determinism hash held on every leg ([SPEC.md](SPEC.md)).
 | id | item | why |
 |---|---|---|
 | JOLT-9 | **The seam's pieces offered upstream** to joltc, each as it is added (the job system's concurrency so far) | [decided, 2](AGENTS.jolt.md#decided) |
-| JOLT-10 | **The first publish**, once the remote exists, kama has ruled on it, and the tests are green on every target it claims | [detail](ROADMAP_DETAIL.md#publish) |
+| JOLT-10 | **The first publish**, once kama has ruled on it and the tests are green on every target it claims | [detail](ROADMAP_DETAIL.md#publish) |

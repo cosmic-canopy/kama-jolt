@@ -63,7 +63,6 @@ level's question, measured on A2's level.
 ## JOLT-10: the first publish
 
 **Needs:**
-- the remote, `cosmic-canopy/kama-jolt`, which the owner creates;
 - kama's ruling on whether `@kama/jolt` is first-party, relayed by the owner;
 - `tests/` green on every target the package claims: Windows natively and on wasm, and macOS on arm64 (JOLT-8), with
   Linux when a machine runs it;

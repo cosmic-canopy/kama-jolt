@@ -34,7 +34,8 @@ only to move a pin.
 1. **Decided on 2026-12-05: `@kama/jolt`, a general binding in a repository of its own** (the owner: "I think kama
    jolt is probably fine for the package that is a jolt wrapper for kama assuming jolt is open source and commercil
    friendly"; both are MIT, `third_party/*/LICENSE`).
-   - **Home:** `kama-jolt`, seeded locally; `cosmic-canopy/kama-jolt` is the owner's to create. Whether it is
+   - **Home:** `kama-jolt`, seeded locally; the owner created `cosmic-canopy/kama-jolt` and added the remote the same
+     day, and `main` was pushed. Whether it is
      first-party is kama's to rule, relayed by the owner.
    - **What it binds:** bodies, shapes, the character controller and queries, under Jolt's own names
      (`PhysicsSystem`, `BodyCreationSettings`, `MotionType`, object and broad-phase layers), so Jolt's documentation
