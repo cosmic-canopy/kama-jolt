@@ -78,6 +78,21 @@ only to move a pin.
      - each platform's own vector unit, as Jolt's CMake builds it: AVX2, BMI, POPCNT, LZCNT and F16C on x86-64; NEON
        on arm64; SIMD128 on wasm, through Jolt's SSE 4.2 path.
    - **"So far":** the configuration reopens if a build measures otherwise.
+6. **Decided on 2026-12-05: a character may carry an inner rigid body, as Jolt offers it** (the owner, (A), kyoten's
+   sixty-fourth session's question 1, asked in full in the chat).
+   - **What it is:** Jolt's `CharacterVirtualSettings::mInnerBodyShape`, a kinematic body the character moves with
+     itself on each update. A `CharacterVirtual` is not in the broad phase, so without one nothing sees it: a ray
+     passes through it, a falling body passes through it, and no contact callback names it. The character's own
+     sweeps skip its inner body (`IgnoreSingleBodyFilterChained` in `CharacterVirtual.cpp`).
+   - **The binding:** a character's settings may carry one, its shape and its object layer, and carry none unless the
+     program asks, Jolt's own default and the only one that works, since the binding cannot guess a layer. It counts
+     against the system's bodies.
+   - **The hash's scene gives its character one,** as Jolt's `PerformanceTest/CharacterVirtualScene.h` does, so every
+     leg holds that path.
+   - **Rejected:** (B) one always, which still needs a layer and leaves no character a ray can pass through; (C) none
+     ever, the-mallow-man's choice, which no ray, prop or trigger could see.
+   - **Whether a program's player carries one is the program's:** kyoten's physics module decides for its player at
+     its step 12.
 
 ## Settled while building, under the decisions above
 

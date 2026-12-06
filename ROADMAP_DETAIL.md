@@ -23,14 +23,14 @@ added to the hash's scene, so every leg holds it.
   the program sets each step;
 - what it stands on: its ground state (on the ground, on a slope too steep, unsupported, in the air), the ground's
   normal, velocity and body;
-- its position, rotation and velocity read back, as a body's are.
+- its position, rotation and velocity read back, as a body's are;
+- an inner rigid body when its settings carry one, its shape and its object layer, none by default
+  ([decided, 6](AGENTS.jolt.md#decided)).
 
 **Done:** cases that walk it on a floor, stop it at a wall and slide it along one, step it up a stair, hold it on a
-slope up to its maximum and slide it down a steeper one, and drop it off an edge, each ground state seen; and a
-character in the hash's scene, as Jolt's own determinism check runs one.
-
-**Open, asked when it comes up:** whether it carries an inner rigid body, so that bodies and other characters collide
-with it as a solid, which Jolt makes optional.
+slope up to its maximum and slide it down a steeper one, and drop it off an edge, each ground state seen; an inner body
+that moves with its character and stops a falling body, and a character without one that a falling body passes
+through; and a character with an inner body in the hash's scene, as Jolt's own determinism check runs one.
 
 <a id="queries"></a>
 ## JOLT-2: queries
