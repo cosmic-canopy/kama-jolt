@@ -21,6 +21,7 @@ fn bool refused(Result<Shape, PhysicsError> r) {
 fn void shapeCases(ref Run run) {
     float32 zero = 0.0;
     float32 nan = zero / zero;
+    float32 infinite = 1.0 / zero;
     run.check(name: "shape: a box of half extent 1 is made",
         ok: made(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: 1.0, z: 1.0))), why: "it was refused");
     run.check(name: "shape: a thin box, each half just above the 0.05 convex radius, is made",
@@ -35,6 +36,12 @@ fn void shapeCases(ref Run run) {
         ok: refused(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: 1.0, z: -1.0))), why: "it was made");
     run.check(name: "shape: a box with a half extent not a number is refused",
         ok: refused(r: Shape.box(halfExtent: Vec3.of(x: nan, y: 1.0, z: 1.0))), why: "it was made");
+    run.check(name: "shape: a box infinitely wide is refused",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: infinite, y: 1.0, z: 1.0))), why: "it was made");
+    run.check(name: "shape: a box infinitely high is refused",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: infinite, z: 1.0))), why: "it was made");
+    run.check(name: "shape: a box infinitely deep is refused",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: 1.0, z: infinite))), why: "it was made");
     run.check(name: "shape: a sphere of radius 0.5 is made",
         ok: made(r: Shape.sphere(radius: 0.5)), why: "it was refused");
     run.check(name: "shape: a sphere of radius 0 is refused as ShapeFailed",
@@ -43,4 +50,6 @@ fn void shapeCases(ref Run run) {
         ok: refused(r: Shape.sphere(radius: -1.0)), why: "it was made");
     run.check(name: "shape: a sphere whose radius is not a number is refused",
         ok: refused(r: Shape.sphere(radius: nan)), why: "it was made");
+    run.check(name: "shape: a sphere of infinite radius is refused",
+        ok: refused(r: Shape.sphere(radius: infinite)), why: "it was made");
 }

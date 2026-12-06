@@ -25,26 +25,35 @@ type resource Shape {
 
     friend PhysicsSystem::addBody[raw];
 
-    // A box of half extent `halfExtent` about its centre, each half above 0.05 m, Jolt's convex radius.
+    // A box of half extent `halfExtent` about its centre, each half above 0.05 m, Jolt's convex radius, and finite.
     public unsafe ctor Result<Shape, PhysicsError> box(Vec3 halfExtent)
     {
         bool started = JPH_Init();
-        if (!(halfExtent.x > CONVEX_RADIUS && halfExtent.y > CONVEX_RADIUS && halfExtent.z > CONVEX_RADIUS)) {
+        if (!(sizeAbove(x: halfExtent.x, least: CONVEX_RADIUS) && sizeAbove(x: halfExtent.y, least: CONVEX_RADIUS)
+              && sizeAbove(x: halfExtent.z, least: CONVEX_RADIUS))) {
             return Result::Err(error: PhysicsError::ShapeFailed);
         }
         JPH_Vec3 h = JPH_Vec3.of(x: halfExtent.x, y: halfExtent.y, z: halfExtent.z);
         this.handle = JPH_BoxShape_Create(halfExtent: addr(of: h), convexRadius: CONVEX_RADIUS);
     }
 
-    // A sphere of radius `radius` about its centre, above 0.
+    // A sphere of radius `radius` about its centre, above 0 and finite.
     public unsafe ctor Result<Shape, PhysicsError> sphere(float32 radius)
     {
         bool started = JPH_Init();
-        if (!(radius > 0.0)) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        if (!sizeAbove(x: radius, least: 0.0)) { return Result::Err(error: PhysicsError::ShapeFailed); }
         this.handle = JPH_SphereShape_Create(radius: radius);
     }
 
     unsafe ~Shape() { JPH_Shape_Destroy(shape: this.handle); }
 
     unsafe const fn UnsafePtr raw() { return this.handle; }
+}
+
+// Whether a size is above `least` and finite. Infinity minus itself is not a number, as is NaN minus itself, so `d` is 0
+// only for a finite `x`; and a NaN is above nothing.
+fn bool sizeAbove(float32 x, float32 least)
+{
+    float32 d = x - x;
+    return x > least && d == 0.0;
 }
