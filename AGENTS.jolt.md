@@ -6,8 +6,8 @@ hand-edited. This file is the project-specific third, and it is the one to edit.
 
 ## What this is
 
-**Jolt Physics for every kama target**, natively and on the web: rigid bodies, shapes, and later Jolt's character
-controller and its queries, deterministic across platforms. It binds Jolt through joltc, Jolt's C API, both vendored
+**Jolt Physics for every kama target**, natively and on the web: rigid bodies, shapes, Jolt's character controller
+and its queries, deterministic across platforms. It binds Jolt through joltc, Jolt's C API, both vendored
 and built by kama from source. It names no engine: a game, a simulation or a tool uses it alike, and kyoten's physics
 module is its first user.
 
@@ -19,13 +19,15 @@ module, never this package, so kyoten's own solver can replace it later behind t
 
 **Seeded on 2026-12-05 on kama 0.9.1068+g41baf742, kyoten's pin.** Built: Jolt v5.6.0 and joltc `886e088` vendored and
 built by kama; a physics system with its layers and its job system; box, sphere and capsule shapes; static, kinematic
-and dynamic bodies added, read and removed; Jolt's `CharacterVirtual`, the same day; a step and its report; and the
-determinism hash, its scene walked by two characters, equal natively (debug and release) and on wasm under node (debug
-and release) ([SPEC.md](SPEC.md)). 142 cases natively and 141 on wasm, and each of the package's 13 panics run on its
-own on every leg. Mutations: the seeding's 63 of 66 caught, the other three shown equivalent; the character
-controller's, 107 of 112 caught, once the tests were sharpened and the misuse leg added for the 18 that first survived,
-and the 16 kama refused (a value's field left unset) rewritten as changed values; the other five shown equivalent or out
-of a test's reach (below). Next: the queries kyoten's player needs ([ROADMAP.md](ROADMAP.md)).
+and dynamic bodies added, read and removed; Jolt's `CharacterVirtual` and queries, the same day; a step and its report;
+and the determinism hash, its scene walked by two characters and cast through by rays and swept shapes, equal natively
+(debug and release) and on wasm under node (debug and release) ([SPEC.md](SPEC.md)). 163 cases natively and 162 on
+wasm, and each of the package's 15 panics run on its own on every leg. Mutations: the seeding's 63 of 66 caught, the
+other three shown equivalent; the character controller's, 107 of 112 caught, once the tests were sharpened and the
+misuse leg added for the 18 that first survived, and the 16 kama refused (a value's field left unset) rewritten as
+changed values; the other five shown equivalent or out of a test's reach (below); the queries', 57 of 60
+caught, the rest shown equivalent (below). Next: the level's shapes, and what kyoten's player needs
+([ROADMAP.md](ROADMAP.md)).
 
 **The gate is `tools/test.sh`.** Run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and node) with
 `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then falls back
@@ -139,13 +141,31 @@ Each is the conventional path or the only one that builds, reported to the owner
   `base` being a kama keyword.
 - **A character whose inner body Jolt could not make is refused as `BodyLimit`, and destroyed:** with the system's
   bodies at `maxBodies`, Jolt makes the character anyway, its inner body's id invalid.
-- **No user data on a character:** Jolt hands it to the inner body and to contacts, which nothing reads yet. Queries
-  decide whether a hit on an inner body names its character through it.
+- **No user data on a character:** Jolt hands it to the inner body and to contacts, which nothing reads yet.
+- **A query meets a body by layer in either of two ways, the program's choice,** as the engines differ: as a layer,
+  by the system's `Layers` (Jolt's default filters, Unreal's trace channels), or over a set of layers whatever the
+  table says (Unity's and Godot's layer masks). A set is a type of its own, `LayerSet`, which a filter is made from,
+  so no layer can be added to a filter made as a layer. Bodies are ignored by id on either.
+- **Queries go through the seam,** since joltc's casts take their filters as callbacks set once for the whole process
+  (`JPH_ObjectLayerFilter_SetProcs` and the rest), so two filters cannot be in use at once. The seam makes Jolt's own
+  default filters from the tables the system was made with, or its own for a set, for each call, and reaches Jolt's
+  narrow phase and body locks through joltc's getters. Offered upstream with the seam's other pieces.
+- **Jolt's default query settings,** back faces ignored and a convex body solid, so a ray starting inside one meets it
+  at once, but for one: a shape cast that starts inside a body answers its deepest point and depth
+  (`mReturnDeepestPoint`), as Unreal's sweep answers a start in penetration, so a program can push it out.
+- **The closest hit only, for now:** what the player needs. Every hit of a query and overlap tests are JOLT-12, and
+  Jolt answers those hits in no fixed order, so they are sorted, by fraction and then body id, before a program sees
+  them.
+- **A hit names its body, never a character:** a program that wants the character compares the body with
+  `characterInnerBody`, or keeps its own map, as kyoten's physics module will.
 - **No `updateGroundVelocity` yet:** Jolt's cheap refresh of the ground's velocity after a step matters only on ground
   that moves between one update and the next, a body the program moves, which the package cannot move yet.
 - **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
   `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
-  and the object-layer pair filter decides every pair, so the steps and the hash are the same. For characters: a
+  and the object-layer pair filter decides every pair, so the steps and the hash are the same. For queries, likewise:
+  a set's broad-phase filter taking every tree, since its object-layer filter decides each body; and a `LayerSet`
+  keeping a layer twice, which changes no answer, only the set's size; and the depth the seam writes for a ray, which
+  `castRay` never reads. For characters: a
   character's back-face mode and enhanced internal edge removal, and its hit reduction's angle, matter only against a
   triangle mesh or a height field, which the package cannot make yet: Jolt reduces a character's hits only past
   `maxNumHits` on one body. And the order in which a dropped system frees its crowd and itself: the crowd holds its

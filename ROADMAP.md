@@ -10,7 +10,7 @@ What the package is, as each piece lands, is its `SPEC.md`, and the history is t
 > **`JOLT-<n>` is a permanent id, not a position.** It is assigned once, from the counter below, which the same edit
 > bumps; it is never reused or renumbered, and a shipped row's id retires with it.
 
-**Next id: JOLT-12**
+**Next id: JOLT-13**
 
 **The order follows kyoten's first slice** (its `docs/FIRST-SLICE.md`, step 11): what its player needs first, then
 what a level of records and glTF needs, then the rest as programs need it.
@@ -18,11 +18,11 @@ what a level of records and glTF needs, then the rest as programs need it.
 ## NOW: kyoten's player
 
 Built: Jolt and joltc vendored and built by kama on every target, a system, box, sphere and capsule shapes, bodies,
-Jolt's `CharacterVirtual`, a step, and the determinism hash held on every leg ([SPEC.md](SPEC.md)).
+Jolt's `CharacterVirtual`, a ray and a swept shape, a step, and the determinism hash held on every leg
+([SPEC.md](SPEC.md)).
 
 | id | item | why |
 |---|---|---|
-| JOLT-2 | **Queries**: a ray cast and a shape cast against the system, filtered by layer, closest hit first | [detail](ROADMAP_DETAIL.md#queries) |
 | JOLT-3 | **The level's shapes**: cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
 
 ## LATER: as programs need them
@@ -34,6 +34,7 @@ Jolt's `CharacterVirtual`, a step, and the determinism hash held on every leg ([
 | JOLT-6 | **A program's own job system** through joltc's callbacks, in place of Jolt's thread pool | [decided, 4](AGENTS.jolt.md#decided) |
 | JOLT-7 | **Threads on the web**, with a threaded web build | [decided, 4](AGENTS.jolt.md#decided) |
 | JOLT-8 | **The hash on arm64**, natively on the Mac Mini, NEON's leg of the decided configuration | [decided, 5](AGENTS.jolt.md#decided) |
+| JOLT-12 | **Every hit, and overlaps**: all a ray or a swept shape meets, sorted by fraction then body, and the bodies a point or a shape is in | [settled](AGENTS.jolt.md#settled-while-building-under-the-decisions-above) |
 | JOLT-11 | **Characters meeting in a crowd** through a hierarchical checker, in place of Jolt's brute-force simple one, whose cost grows with the square of their number | [settled](AGENTS.jolt.md#settled-while-building-under-the-decisions-above) |
 
 ## ALONGSIDE

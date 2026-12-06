@@ -27,6 +27,7 @@ type resource Shape {
     friend PhysicsSystem::addBody[raw];
     friend PhysicsSystem::addCharacter[raw];
     friend PhysicsSystem::addCharacterWithInnerBody[raw];
+    friend PhysicsSystem::castShape[raw];
 
     // A box of half extent `halfExtent` about its centre, each half above 0.05 m, Jolt's convex radius, and finite.
     public unsafe ctor Result<Shape, PhysicsError> box(Vec3 halfExtent)

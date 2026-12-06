@@ -33,6 +33,43 @@ JPH_CharacterVirtual* jolt_seam_character_virtual_create(const JPH_CharacterBase
 // does not offer.
 void jolt_seam_extended_update_defaults(JPH_ExtendedUpdateSettings* settings);
 
+// What a query meets. AS A LAYER (`asLayer`), what object layer `layer` collides with by the system's own tables, as
+// Jolt's default filters for that layer answer; otherwise the object layers in `layers`, `layerCount` of them, sorted
+// and each once. Either way, never a body in `ignored`. Only what is read during one call is borrowed.
+typedef struct jolt_seam_filter {
+	bool            asLayer;
+	uint32_t        layer;
+	const uint32_t* layers;
+	uint32_t        layerCount;
+	const uint32_t* ignored;
+	uint32_t        ignoredCount;
+} jolt_seam_filter;
+
+// The closest hit of a query: the body, the fraction of the way it was met at, the point in world space, the surface's
+// normal there (a shape cast's points out of the body met), and for a shape cast how deep it was in at the start.
+typedef struct jolt_seam_hit {
+	uint32_t body;
+	float    fraction;
+	JPH_Vec3 point;
+	JPH_Vec3 normal;
+	float    penetrationDepth;
+} jolt_seam_hit;
+
+// A ray from `origin` along `direction`, as long as `direction`, through the system's narrow phase with Jolt's default
+// `RayCastSettings` (back faces ignored, a convex body solid, so a ray starting inside one meets it at once): true and
+// `*hit` filled when it meets a body. joltc's own cast takes process-wide callbacks for its filters, so the seam makes
+// them. `broadPhaseLayers`, `objectLayerPairs` and `objectVsBroadPhase` are the tables the system was made with.
+bool jolt_seam_cast_ray(const JPH_PhysicsSystem* system, const JPH_BroadPhaseLayerInterface* broadPhaseLayers,
+	const JPH_ObjectLayerPairFilter* objectLayerPairs, const JPH_ObjectVsBroadPhaseLayerFilter* objectVsBroadPhase,
+	const jolt_seam_filter* filter, const JPH_Vec3* origin, const JPH_Vec3* direction, jolt_seam_hit* hit);
+
+// `shape` at `position`, turned by `rotation`, swept along `direction`, with Jolt's default `ShapeCastSettings` but for
+// one: a shape that starts inside a body answers the deepest point and its depth (`mReturnDeepestPoint`).
+bool jolt_seam_cast_shape(const JPH_PhysicsSystem* system, const JPH_BroadPhaseLayerInterface* broadPhaseLayers,
+	const JPH_ObjectLayerPairFilter* objectLayerPairs, const JPH_ObjectVsBroadPhaseLayerFilter* objectVsBroadPhase,
+	const jolt_seam_filter* filter, const JPH_Shape* shape, const JPH_Vec3* position, const JPH_Quat* rotation,
+	const JPH_Vec3* direction, jolt_seam_hit* hit);
+
 #ifdef __cplusplus
 }
 #endif

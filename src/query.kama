@@ -1,0 +1,106 @@
+// jolt::QueryFilter, jolt::LayerSet, jolt::RayHit and jolt::ShapeHit — what a query meets, and what it answers.
+//
+// A query meets a body by its object layer in one of two ways, since engines offer both and a program may want either
+// (AGENTS.jolt.md § Decided). AS A LAYER, it meets what that layer collides with by the system's `Layers`, as a body of
+// that layer would: Jolt's default query filters, and Unreal's trace channels. OVER A SET of layers, it meets the bodies
+// of exactly those layers, whatever the table says of them: Unity's and Godot's layer masks, so a bullet's ray may meet
+// glass that nothing collides with. Either way it passes every body it was told to ignore, such as a character's own
+// inner body.
+
+import { std::collections::DynamicArray, std::math::Vec3, BodyId, PhysicsSystem, jolt::native::jolt_seam_filter };
+
+export { LayerSet, QueryFilter, RayHit, ShapeHit };
+
+// A set of object layers, for a query over a set. Empty, it meets nothing.
+type resource LayerSet {
+    DynamicArray<uint32> layers;    // sorted, each once
+
+    friend QueryFilter::native[layers];
+
+    public ctor empty() { this.layers = DynamicArray.empty(); }
+
+    // Adds `objectLayer`, once however often it is included. A layer the system lacks is refused at the query.
+    public fn void include(uint32 objectLayer)
+    {
+        isize low = 0;
+        isize high = this.layers.length();
+        while (low < high) {
+            isize mid = low + (high - low) / 2;
+            if (this.layers[mid] < objectLayer) { low = mid + 1; } else { high = mid; }
+        }
+        if (low < this.layers.length() && this.layers[low] == objectLayer) { return; }
+        this.layers.insertAt(index: low, item: objectLayer);
+    }
+}
+
+type resource QueryFilter {
+    bool byTable;
+    uint32 layer;                   // when by the table
+    LayerSet set;                   // when over a set
+    DynamicArray<uint32> ignored;   // bodies, raw
+
+    friend PhysicsSystem::castRay[native];
+    friend PhysicsSystem::castShape[native];
+
+    // Meets what a body of `objectLayer` collides with, by the system's `Layers`.
+    public ctor asLayer(uint32 objectLayer)
+    {
+        this.byTable = true;
+        this.layer = objectLayer;
+        this.set = LayerSet.empty();
+        this.ignored = DynamicArray.empty();
+    }
+
+    // Meets the bodies of the layers in `layers`, and only those.
+    public ctor ofLayers(LayerSet layers)
+    {
+        this.byTable = false;
+        this.layer = 0;
+        this.set = give layers;
+        this.ignored = DynamicArray.empty();
+    }
+
+    // Never meets `body`, whatever its layer.
+    public fn void ignore(BodyId body) { this.ignored.add(item: body.raw()); }
+
+    // The seam's view of this filter, borrowing its arrays for one call. A layer the system lacks is a program's mistake,
+    // as an index out of range is: Jolt's tables would read past their end.
+    unsafe const fn jolt_seam_filter native(uint32 layerCount)
+    {
+        isize n = this.set.layers.length();
+        if (this.byTable && this.layer >= layerCount) {
+            panic(msg: "PhysicsSystem: a query as a layer names no such object layer");
+        }
+        if (n > 0 && this.set.layers[n - 1] >= layerCount) {
+            panic(msg: "PhysicsSystem: a query over a set of layers names no such object layer");
+        }
+        jolt_seam_filter f = jolt_seam_filter.zero();
+        f.asLayer = this.byTable;
+        f.layer = this.layer;
+        f.layers = this.set.layers.dataPtr();
+        f.layerCount = cast<uint32>(n);
+        f.ignored = this.ignored.dataPtr();
+        f.ignoredCount = cast<uint32>(this.ignored.length());
+        return f;
+    }
+}
+
+// The closest body a ray met: the fraction of the ray's length it was met at, the point, and the surface's normal there.
+@generate(of)
+type value RayHit {
+    public BodyId body;
+    public float32 fraction;
+    public Vec3 point;
+    public Vec3 normal;
+}
+
+// The closest body a swept shape met: the fraction of its path, the point on the body where they touched, the normal
+// there out of the body, and how deep the shape was in it at the start, when it started inside one (`fraction` 0).
+@generate(of)
+type value ShapeHit {
+    public BodyId body;
+    public float32 fraction;
+    public Vec3 point;
+    public Vec3 normal;
+    public float32 penetrationDepth;
+}

@@ -36,6 +36,9 @@ import {
     GroundState,
     BackFaceMode,
     CharacterContact,
+    QueryFilter,
+    RayHit,
+    ShapeHit,
     jolt::native::JPH_Vec3,
     jolt::native::JPH_Quat,
     jolt::native::JPH_PhysicsSystemSettings,
@@ -47,6 +50,8 @@ import {
     jolt::native::JPH_CharacterVirtualSettings,
     jolt::native::JPH_ExtendedUpdateSettings,
     jolt::native::JPH_CharacterContact,
+    jolt::native::jolt_seam_filter,
+    jolt::native::jolt_seam_hit,
     jolt::native::JPH_GroundState,
     jolt::native::JPH_BackFaceMode,
     jolt::native::JPH_INVALID_BODY_ID,
@@ -100,6 +105,8 @@ import {
     jolt::native::JPH_CharacterBase_GetGroundBodyId,
     jolt::native::jolt_seam_character_virtual_create,
     jolt::native::jolt_seam_concurrency,
+    jolt::native::jolt_seam_cast_ray,
+    jolt::native::jolt_seam_cast_shape,
 };
 
 export { PhysicsSystem };
@@ -108,6 +115,9 @@ type resource PhysicsSystem {
     UnsafePtr system;      // JPH_PhysicsSystem*
     UnsafePtr jobs;        // JPH_JobSystem*
     UnsafePtr bodies;      // JPH_BodyInterface*, the system's own
+    UnsafePtr broadPhaseLayers;     // the three tables it was made with, which it deletes with itself
+    UnsafePtr layerPairs;
+    UnsafePtr layerVsBroadPhase;
     uint32 layerCount;
     uint32 capacity;
     UnsafePtr crowd;                        // JPH_CharacterVsCharacterCollision*, Jolt's simple one
@@ -156,6 +166,9 @@ type resource PhysicsSystem {
         this.system = sys;
         this.jobs = js;
         this.bodies = JPH_PhysicsSystem_GetBodyInterface(system: sys);
+        this.broadPhaseLayers = bpl;
+        this.layerPairs = pairs;
+        this.layerVsBroadPhase = ovb;
         this.layerCount = objects;
         this.capacity = settings.maxBodies;
         this.crowd = JPH_CharacterVsCharacterCollision_CreateSimple();
@@ -429,6 +442,48 @@ type resource PhysicsSystem {
             all.add(item: contactOf(c: c));
         }
         return all;
+    }
+
+    // ---- queries -----------------------------------------------------------------------------------------------------
+
+    // The closest body a ray from `origin` along `direction` meets, the ray as long as `direction`, of those `filter`
+    // takes: Jolt's `NarrowPhaseQuery::CastRay` with its default settings, so a ray meets a face only from the front, and
+    // one starting inside a convex body meets it at once, at fraction 0. A character is met only by its inner body.
+    public unsafe const fn Optional<RayHit> castRay(Vec3 origin, Vec3 direction, const ref QueryFilter filter)
+    {
+        jolt_seam_filter f = filter.native(layerCount: this.layerCount);
+        JPH_Vec3 o = toJolt(v: origin);
+        JPH_Vec3 d = toJolt(v: direction);
+        jolt_seam_hit h = jolt_seam_hit.zero();
+        bool met = jolt_seam_cast_ray(system: cast<UnsafeConstPtr>(this.system),
+            broadPhaseLayers: cast<UnsafeConstPtr>(this.broadPhaseLayers), objectLayerPairs: cast<UnsafeConstPtr>(this.layerPairs),
+            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layerVsBroadPhase), filter: addr(of: f), origin: addr(of: o),
+            direction: addr(of: d), hit: addr(of: h));
+        if (!met) { return Optional::None; }
+        return Optional::Some(value: RayHit.of(body: BodyId.fromRaw(raw: h.body), fraction: h.fraction,
+            point: fromJolt(v: h.point), normal: fromJolt(v: h.normal)));
+    }
+
+    // The closest body `shape` meets, placed at `position` turned by `rotation` and swept along `direction`, of those
+    // `filter` takes: Jolt's `NarrowPhaseQuery::CastShape` with its default settings, back faces ignored, but for one: a
+    // shape that starts inside a body answers fraction 0 with the deepest point and its depth, so a program can push it
+    // out, as Unreal's sweep answers a start in penetration.
+    public unsafe const fn Optional<ShapeHit> castShape(const ref Shape shape, Vec3 position, Quat rotation, Vec3 direction,
+        const ref QueryFilter filter)
+    {
+        jolt_seam_filter f = filter.native(layerCount: this.layerCount);
+        JPH_Vec3 p = toJolt(v: position);
+        JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
+        JPH_Vec3 d = toJolt(v: direction);
+        jolt_seam_hit h = jolt_seam_hit.zero();
+        bool met = jolt_seam_cast_shape(system: cast<UnsafeConstPtr>(this.system),
+            broadPhaseLayers: cast<UnsafeConstPtr>(this.broadPhaseLayers), objectLayerPairs: cast<UnsafeConstPtr>(this.layerPairs),
+            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layerVsBroadPhase), filter: addr(of: f),
+            shape: cast<UnsafeConstPtr>(shape.raw()), position: addr(of: p), rotation: addr(of: r), direction: addr(of: d),
+            hit: addr(of: h));
+        if (!met) { return Optional::None; }
+        return Optional::Some(value: ShapeHit.of(body: BodyId.fromRaw(raw: h.body), fraction: h.fraction,
+            point: fromJolt(v: h.point), normal: fromJolt(v: h.normal), penetrationDepth: h.penetrationDepth));
     }
 
     unsafe fn UnsafePtr makeCharacter(UnsafeConstPtr shape, CharacterVirtualSettings settings, Vec3 position, Quat rotation,

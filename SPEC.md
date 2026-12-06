@@ -5,9 +5,9 @@ tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its 
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
 **Where it stands** (2026-12-05, kama 0.9.1068): a physics system, its layers and its job system; box, sphere and
-capsule shapes; static, kinematic and dynamic bodies; Jolt's `CharacterVirtual`; a step and its report; held by 142
-cases natively on Windows (debug and release) and 141 on wasm under node (debug and release), a fixed scene's hash
-equal on all four, and each of its panics run on its own on all four. Not published.
+capsule shapes; static, kinematic and dynamic bodies; Jolt's `CharacterVirtual`; a ray and a swept shape; a step and
+its report; held by 163 cases natively on Windows (debug and release) and 162 on wasm under node (debug and release), a
+fixed scene's hash equal on all four, and each of its panics run on its own on all four. Not published.
 
 ## Using it
 
@@ -144,6 +144,39 @@ whether the character collided with it.
 **Characters meet each other** through Jolt's `CharacterVsCharacterCollisionSimple`, which checks each against every
 other: its cost grows with the square of their number.
 
+## Queries
+
+A query asks what is in the way: a ray, or a shape swept along a path. It answers the closest body it meets, if any,
+of those its `QueryFilter` takes, where the bodies are now. A character is met only through its inner body.
+
+- **`fn Optional<RayHit> castRay(Vec3 origin, Vec3 direction, const ref QueryFilter filter)`**: a ray as long as
+  `direction`, Jolt's `CastRay` with its default settings: a face is met only from its front, and a ray that starts
+  inside a convex body meets it at once, at fraction 0.
+- **`fn Optional<ShapeHit> castShape(const ref Shape shape, Vec3 position, Quat rotation, Vec3 direction, const ref
+  QueryFilter filter)`**: `shape` placed at `position`, turned by `rotation`, swept along `direction`, Jolt's
+  `CastShape` with its default settings, back faces ignored, but for one: a shape that starts inside a body answers
+  fraction 0, the deepest point and its depth, so a program can push it out.
+- **`RayHit`**: the `body` met, the `fraction` of the way, the `point`, and the surface's `normal` there.
+  **`ShapeHit`**: the same, the point on the body where they touched and the normal there out of it, and
+  `penetrationDepth`, 0 unless the shape started inside the body.
+
+**`QueryFilter` says what a query meets, by object layer, in one of two ways** (AGENTS.jolt.md § Settled):
+
+| | meets |
+|---|---|
+| `ctor asLayer(uint32 objectLayer)` | what a body of that layer collides with, by the system's `Layers`: Jolt's default filters, as Unreal's trace channels |
+| `ctor ofLayers(LayerSet layers)` | the bodies of the layers in the set, whatever the system's `Layers` say of them, as Unity's and Godot's layer masks: a ray may meet glass that nothing collides with |
+| `ignore(BodyId body)`, on either | never that body: a character's own inner body, a shooter's own weapon |
+
+A `LayerSet` starts `empty()`, meeting nothing, and takes each layer by `include(objectLayer)`, in any order, once
+however often. A layer the system does not have panics, at the query.
+
+```kama fragment
+QueryFilter aim = QueryFilter.asLayer(objectLayer: 1);
+aim.ignore(body: system.characterInnerBody(character: player));
+Optional<RayHit> hit = system.castRay(origin: eye, direction: Vec3.of(x: 0.0, y: 0.0, z: -100.0), filter: aim);
+```
+
 ## Stepping
 
 - **`fn StepReport step(float32 deltaTime, int32 collisionSteps)`** advances the simulation `deltaTime` seconds in
@@ -158,8 +191,9 @@ other: its cost grows with the square of their number.
 **A program that makes the same bodies in the same order and steps them the same way gets the same bits on every
 target and at every thread count**, Jolt's cross-platform determinism (AGENTS.jolt.md § Decided, 5). The tests hold it
 with a fixed scene, a floor, a pyramid of ten boxes, three spheres, a turned box and two characters walking into it,
-one with an inner body, stepped 240 times at 60 Hz, whose hash of every body's position, rotation and velocities and
-every character's state is recorded once and held on every leg and at 1, 4 and the default worker threads. A change to Jolt, joltc, the configuration or the scene re-records it, with its reason.
+one with an inner body, stepped 240 times at 60 Hz, whose hash of every body's position, rotation and velocities,
+every character's state, and what 29 rays and two swept shapes then meet is recorded once and held on every leg and at
+1, 4 and the default worker threads. A change to Jolt, joltc, the configuration or the scene re-records it, with its reason.
 
 Jolt's own conditions hold for a program: the same calls in the same order; and what Jolt answers in no fixed order
 (broad-phase query results, contact callbacks, its list of active bodies) sorted before it decides anything.
@@ -174,8 +208,9 @@ target (`third_party/VENDORED.md`):
   needs an x86-64 processor with AVX2; SIMD128 on wasm; NEON on arm64;
 - `-ffp-contract=off` and the defines in kama.json's `cxxflags`, which reach every C++ file of a program;
 - a seam (`csrc/seam/`) that fails the build if any of this is lost, and answers what joltc lacks: the job system's
-  concurrency, Jolt's ceilings, Jolt's own defaults for a character and its extended update, and a character made from
-  settings kama cannot name whole, their `base` member being a kama keyword.
+  concurrency, Jolt's ceilings, Jolt's own defaults for a character and its extended update, a character made from
+  settings kama cannot name whole, their `base` member being a kama keyword, and a ray and a swept shape whose filters
+  it makes for each call, since joltc's casts take filters as callbacks set for the whole process.
 
 ## Errors
 

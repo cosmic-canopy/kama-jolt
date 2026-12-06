@@ -15,7 +15,7 @@
 export {
     JPH_Vec3, JPH_Quat, JPH_PhysicsSystemSettings, JobSystemThreadPoolConfig,
     JPH_Plane, JPH_CharacterBaseSettings, JPH_CharacterVirtualSettings, JPH_ExtendedUpdateSettings,
-    JPH_CharacterContact,
+    JPH_CharacterContact, jolt_seam_filter, jolt_seam_hit,
     JPH_MotionType, JPH_Activation, JPH_GroundState, JPH_BackFaceMode,
     JPH_INVALID_BODY_ID,
     JPH_Init, JPH_JobSystemThreadPool_Create, JPH_JobSystem_Destroy,
@@ -44,6 +44,7 @@ export {
     JPH_CharacterBase_GetGroundVelocity, JPH_CharacterBase_GetGroundBodyId,
     jolt_seam_character_virtual_defaults, jolt_seam_character_virtual_create, jolt_seam_extended_update_defaults,
     jolt_seam_concurrency, jolt_seam_max_bodies, jolt_seam_max_body_pairs, jolt_seam_max_contact_constraints,
+    jolt_seam_cast_ray, jolt_seam_cast_shape,
 };
 
 extern "joltc.h";
@@ -177,6 +178,26 @@ type extern value JPH_CharacterContact {
     public bool isBackFacingContact;
 }
 
+// The seam's own (csrc/seam/jolt_seam.h): what a query meets, and its closest hit.
+@generate(zero)
+type extern value jolt_seam_filter {
+    public bool asLayer;
+    public uint32 layer;
+    public UnsafeConstPtr<uint32> layers;
+    public uint32 layerCount;
+    public UnsafeConstPtr<uint32> ignored;
+    public uint32 ignoredCount;
+}
+
+@generate(zero)
+type extern value jolt_seam_hit {
+    public uint32 body;
+    public float32 fraction;
+    public JPH_Vec3 point;
+    public JPH_Vec3 normal;
+    public float32 penetrationDepth;
+}
+
 // ---- functions -----------------------------------------------------------------------------------------------------
 
 extern fn bool JPH_Init();
@@ -246,3 +267,5 @@ extern fn uint32 jolt_seam_max_contact_constraints();
 extern fn void jolt_seam_character_virtual_defaults(UnsafePtr<JPH_CharacterBaseSettings> common, UnsafePtr<JPH_CharacterVirtualSettings> settings);
 extern fn UnsafePtr jolt_seam_character_virtual_create(UnsafeConstPtr<JPH_CharacterBaseSettings> common, UnsafeConstPtr<JPH_CharacterVirtualSettings> settings, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, uint64 userData, UnsafePtr system);
 extern fn void jolt_seam_extended_update_defaults(UnsafePtr<JPH_ExtendedUpdateSettings> settings);
+extern fn bool jolt_seam_cast_ray(UnsafeConstPtr system, UnsafeConstPtr broadPhaseLayers, UnsafeConstPtr objectLayerPairs, UnsafeConstPtr objectVsBroadPhase, UnsafeConstPtr<jolt_seam_filter> filter, UnsafeConstPtr<JPH_Vec3> origin, UnsafeConstPtr<JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);
+extern fn bool jolt_seam_cast_shape(UnsafeConstPtr system, UnsafeConstPtr broadPhaseLayers, UnsafeConstPtr objectLayerPairs, UnsafeConstPtr objectVsBroadPhase, UnsafeConstPtr<jolt_seam_filter> filter, UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr<JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);

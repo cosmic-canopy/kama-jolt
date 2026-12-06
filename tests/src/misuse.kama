@@ -18,6 +18,10 @@ import {
     jolt::MotionType,
     jolt::CharacterId,
     jolt::PhysicsError,
+    jolt::QueryFilter,
+    jolt::LayerSet,
+    jolt::RayHit,
+    jolt::ShapeHit,
     makeSystem,
     makeShape,
     addWalker,
@@ -27,7 +31,7 @@ import {
 
 export { listMisuses, runMisuse };
 
-comptime int32 MISUSES = 13;
+comptime int32 MISUSES = 15;
 
 fn string misuseName(int32 i) {
     if (i == 0) { return "layers-none"; }
@@ -42,7 +46,9 @@ fn string misuseName(int32 i) {
     if (i == 9) { return "inner-body-layer"; }
     if (i == 10) { return "character-removed"; }
     if (i == 11) { return "character-of-another-system"; }
-    return "character-invalid";
+    if (i == 12) { return "character-invalid"; }
+    if (i == 13) { return "query-as-layer"; }
+    return "query-layer-set";
 }
 
 fn string misuseMessage(int32 i) {
@@ -54,6 +60,8 @@ fn string misuseMessage(int32 i) {
     if (i == 6) { return "PhysicsSystem.addBody: no such object layer"; }
     if (i == 7) { return "PhysicsSystem.addCharacter: no such object layer"; }
     if (i == 8 || i == 9) { return "PhysicsSystem.addCharacterWithInnerBody: no such object layer"; }
+    if (i == 13) { return "PhysicsSystem: a query as a layer names no such object layer"; }
+    if (i == 14) { return "PhysicsSystem: a query over a set of layers names no such object layer"; }
     return "PhysicsSystem: no such character, removed or never this system's";
 }
 
@@ -139,6 +147,22 @@ fn uint8 runMisuse(const ref string name) {
         PhysicsSystem system = twoLayers();
         CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
         system.setCharacterLinearVelocity(character: CharacterId.invalid(), velocity: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    }
+    if (name == "query-as-layer") {
+        PhysicsSystem system = twoLayers();
+        Optional<RayHit> h = system.castRay(origin: Vec3.of(x: 0.0, y: 0.0, z: 0.0), direction: Vec3.of(x: 1.0, y: 0.0, z: 0.0),
+            filter: QueryFilter.asLayer(objectLayer: 2));
+    }
+    if (name == "query-layer-set") {
+        // The layer the system lacks included first, so only a set kept in order shows it last.
+        PhysicsSystem system = twoLayers();
+        LayerSet set = LayerSet.empty();
+        set.include(objectLayer: 2);
+        set.include(objectLayer: 0);
+        QueryFilter f = QueryFilter.ofLayers(layers: give set);
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        Optional<ShapeHit> h = system.castShape(shape: ball, position: Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: Quat.identity(), direction: Vec3.of(x: 1.0, y: 0.0, z: 0.0), filter: f);
     }
     println(s: "jolt misuse ${name}: returned, which no misuse may");
     return 3;

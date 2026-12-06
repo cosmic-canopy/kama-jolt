@@ -20,8 +20,11 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `CharacterVirtualSettings` and `ExtendedUpdateSettings` with Jolt's own defaults, `updateCharacter` and
   `extendedUpdateCharacter`, the ground's state, position, normal, velocity and body, `characterContacts`, and every
   character meeting every other.
-- The tests: 142 cases natively and 141 on wasm, a fixed scene's hash, two characters in it, held on every leg and at
-  three thread counts, and each of the package's panics run on its own on every leg.
+- Queries: `castRay` and `castShape`, each answering the closest hit as a `RayHit` or a `ShapeHit`, through a
+  `QueryFilter` made as a layer, by the system's `Layers`, or over a `LayerSet`, with bodies ignored.
+- The tests: 163 cases natively and 162 on wasm, a fixed scene's hash, two characters in it and rays and swept shapes
+  cast through it, held on every leg and at three thread counts, and each of the package's panics run on its own on
+  every leg.
 
 ### Notes
 

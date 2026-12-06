@@ -6,14 +6,26 @@
 //    jolt::native and `StepReport` assume of joltc's types and values.
 // 2. WHAT JOLTC LACKS (§ Decided, 2), each reported upstream: the job system's concurrency, and Jolt's ceilings on a
 //    system's capacities; Jolt's own defaults for a character and its extended update, which joltc's
-//    JPH_CharacterVirtualSettings_Init reads only by making an EmptyShape it never frees; and a character made from its
-//    settings in two halves, since kama cannot name their `base` member, `base` being a kama keyword.
+//    JPH_CharacterVirtualSettings_Init reads only by making an EmptyShape it never frees; a character made from its
+//    settings in two halves, since kama cannot name their `base` member, `base` being a kama keyword; and a ray and a
+//    shape cast whose filters are made per call, since joltc's casts take its filters as process-wide callbacks.
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/JobSystem.h>
 #include <Jolt/Physics/EPhysicsUpdateError.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
+#include <Jolt/Physics/Collision/ObjectLayer.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
+#include <Jolt/Physics/Body/BodyLockInterface.h>
+#include <algorithm>
 #include "jolt_seam.h"
 
 #ifndef JPH_CROSS_PLATFORM_DETERMINISTIC
@@ -111,6 +123,147 @@ extern "C" JPH_CharacterVirtual* jolt_seam_character_virtual_create(const JPH_Ch
 	JPH_CharacterVirtualSettings whole = *settings;
 	whole.base = *base;
 	return JPH_CharacterVirtual_Create(&whole, position, rotation, userData, system);
+}
+
+// ---- queries -------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// The object layers of a set, sorted as kama's `LayerSet` keeps them.
+class LayerSetFilter final : public JPH::ObjectLayerFilter
+{
+public:
+	LayerSetFilter(const uint32_t* layers, uint32_t count) : mLayers(layers), mCount(count) {}
+	bool ShouldCollide(JPH::ObjectLayer inLayer) const override
+	{
+		return std::binary_search(mLayers, mLayers + mCount, inLayer);
+	}
+
+private:
+	const uint32_t* mLayers;
+	uint32_t mCount;
+};
+
+// The broad-phase layers the set's object layers are sorted into, by the system's own table, so a query walks only
+// their trees.
+class BroadPhaseSetFilter final : public JPH::BroadPhaseLayerFilter
+{
+public:
+	BroadPhaseSetFilter(const JPH::BroadPhaseLayerInterface& table, const uint32_t* layers, uint32_t count)
+	{
+		for (uint32_t i = 0; i < count; ++i) {
+			mTrees[static_cast<JPH::BroadPhaseLayer::Type>(table.GetBroadPhaseLayer(layers[i]))] = true;
+		}
+	}
+	bool ShouldCollide(JPH::BroadPhaseLayer inLayer) const override
+	{
+		return mTrees[static_cast<JPH::BroadPhaseLayer::Type>(inLayer)];
+	}
+
+private:
+	bool mTrees[256] = {};
+};
+
+static_assert(sizeof(JPH::BroadPhaseLayer::Type) == 1, "BroadPhaseSetFilter keeps one flag for each of 256 trees");
+
+class IgnoredBodies final : public JPH::BodyFilter
+{
+public:
+	IgnoredBodies(const uint32_t* bodies, uint32_t count) : mBodies(bodies), mCount(count) {}
+	bool ShouldCollide(const JPH::BodyID& inBodyID) const override
+	{
+		return std::find(mBodies, mBodies + mCount, inBodyID.GetIndexAndSequenceNumber()) == mBodies + mCount;
+	}
+
+private:
+	const uint32_t* mBodies;
+	uint32_t mCount;
+};
+
+// Runs `query` with the filters `filter` asks for: as a layer, Jolt's own defaults over the system's tables (what
+// `PhysicsSystem::GetDefaultLayerFilter` and `GetDefaultBroadPhaseLayerFilter` make, which joltc's wrapper hides).
+template <class Query>
+bool with_filters(const JPH_BroadPhaseLayerInterface* broadPhaseLayers, const JPH_ObjectLayerPairFilter* objectLayerPairs,
+	const JPH_ObjectVsBroadPhaseLayerFilter* objectVsBroadPhase, const jolt_seam_filter* filter, Query query)
+{
+	const IgnoredBodies bodies(filter->ignored, filter->ignoredCount);
+	if (filter->asLayer) {
+		const JPH::DefaultBroadPhaseLayerFilter trees(
+			*reinterpret_cast<const JPH::ObjectVsBroadPhaseLayerFilter*>(objectVsBroadPhase), filter->layer);
+		const JPH::DefaultObjectLayerFilter layers(*reinterpret_cast<const JPH::ObjectLayerPairFilter*>(objectLayerPairs),
+			filter->layer);
+		return query(trees, layers, bodies);
+	}
+	const BroadPhaseSetFilter trees(*reinterpret_cast<const JPH::BroadPhaseLayerInterface*>(broadPhaseLayers),
+		filter->layers, filter->layerCount);
+	const LayerSetFilter layers(filter->layers, filter->layerCount);
+	return query(trees, layers, bodies);
+}
+
+const JPH::NarrowPhaseQuery& narrow_phase(const JPH_PhysicsSystem* system)
+{
+	return *reinterpret_cast<const JPH::NarrowPhaseQuery*>(JPH_PhysicsSystem_GetNarrowPhaseQuery(system));
+}
+
+JPH::Vec3 jolt_vec3(const JPH_Vec3* v) { return JPH::Vec3(v->x, v->y, v->z); }
+
+} // namespace
+
+extern "C" bool jolt_seam_cast_ray(const JPH_PhysicsSystem* system, const JPH_BroadPhaseLayerInterface* broadPhaseLayers,
+	const JPH_ObjectLayerPairFilter* objectLayerPairs, const JPH_ObjectVsBroadPhaseLayerFilter* objectVsBroadPhase,
+	const jolt_seam_filter* filter, const JPH_Vec3* origin, const JPH_Vec3* direction, jolt_seam_hit* hit)
+{
+	const JPH::RRayCast ray { JPH::RVec3(jolt_vec3(origin)), jolt_vec3(direction) };
+	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> closest;
+	const bool met = with_filters(broadPhaseLayers, objectLayerPairs, objectVsBroadPhase, filter,
+		[&](const JPH::BroadPhaseLayerFilter& trees, const JPH::ObjectLayerFilter& layers, const JPH::BodyFilter& bodies) {
+			narrow_phase(system).CastRay(ray, JPH::RayCastSettings(), closest, trees, layers, bodies);
+			return closest.HadHit();
+		});
+	if (!met) return false;
+	const JPH::RayCastResult& r = closest.mHit;
+	const JPH::RVec3 point = ray.GetPointOnRay(r.mFraction);
+	JPH::Vec3 normal = JPH::Vec3::sZero();
+	// The lock is the system's locking one, as the narrow phase is: queries run on the thread that owns the system,
+	// never during a step.
+	const JPH::BodyLockInterfaceLocking& locks =
+		*reinterpret_cast<const JPH::BodyLockInterfaceLocking*>(JPH_PhysicsSystem_GetBodyLockInterface(system));
+	JPH::BodyLockRead lock(locks, r.mBodyID);
+	if (lock.Succeeded()) normal = lock.GetBody().GetWorldSpaceSurfaceNormal(r.mSubShapeID2, point);
+	hit->body = r.mBodyID.GetIndexAndSequenceNumber();
+	hit->fraction = r.mFraction;
+	hit->point = jolt_seam_vec3(JPH::Vec3(point));
+	hit->normal = jolt_seam_vec3(normal);
+	hit->penetrationDepth = 0.0f;
+	return true;
+}
+
+extern "C" bool jolt_seam_cast_shape(const JPH_PhysicsSystem* system, const JPH_BroadPhaseLayerInterface* broadPhaseLayers,
+	const JPH_ObjectLayerPairFilter* objectLayerPairs, const JPH_ObjectVsBroadPhaseLayerFilter* objectVsBroadPhase,
+	const jolt_seam_filter* filter, const JPH_Shape* shape, const JPH_Vec3* position, const JPH_Quat* rotation,
+	const JPH_Vec3* direction, jolt_seam_hit* hit)
+{
+	const JPH::RVec3 at(jolt_vec3(position));
+	const JPH::Quat turn(rotation->x, rotation->y, rotation->z, rotation->w);
+	const JPH::RShapeCast sweep = JPH::RShapeCast::sFromWorldTransform(reinterpret_cast<const JPH::Shape*>(shape),
+		JPH::Vec3::sOne(), JPH::RMat44::sRotationTranslation(turn, at), jolt_vec3(direction));
+	JPH::ShapeCastSettings settings;
+	settings.mReturnDeepestPoint = true;
+	JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> closest;
+	const bool met = with_filters(broadPhaseLayers, objectLayerPairs, objectVsBroadPhase, filter,
+		[&](const JPH::BroadPhaseLayerFilter& trees, const JPH::ObjectLayerFilter& layers, const JPH::BodyFilter& bodies) {
+			// The cast's points come back relative to `at`, its base offset, as Jolt advises for precision far from the origin.
+			narrow_phase(system).CastShape(sweep, settings, at, closest, trees, layers, bodies);
+			return closest.HadHit();
+		});
+	if (!met) return false;
+	const JPH::ShapeCastResult& r = closest.mHit;
+	hit->body = r.mBodyID2.GetIndexAndSequenceNumber();
+	hit->fraction = r.mFraction;
+	hit->point = jolt_seam_vec3(JPH::Vec3(at + r.mContactPointOn2));
+	hit->normal = jolt_seam_vec3(-r.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero()));
+	hit->penetrationDepth = r.mPenetrationDepth;
+	return true;
 }
 
 extern "C" void jolt_seam_extended_update_defaults(JPH_ExtendedUpdateSettings* settings)

@@ -10,20 +10,6 @@ Jolt object and handing out ids, and the configuration the seam pins. Every row 
 test that fails without it, a case green on its first run is proved by mutation, and what a row adds that moves is
 added to the hash's scene, so every leg holds it.
 
-<a id="queries"></a>
-## JOLT-2: queries
-
-**Drives it:** a player's aim and its checks of the world, a ray, and a shape swept along a path.
-
-**Builds:** a ray cast and a shape cast through the system's narrow phase, filtered by object layer and with a body to
-ignore (the caster's own), answering the closest hit: its body, its point, its normal and its fraction of the path.
-
-**Determinism:** Jolt answers a query's hits in no fixed order, so a query that answers more than the closest sorts
-them (by fraction, then by body id) before a program sees them.
-
-**Done:** cases that hit the nearest of several bodies, miss a layer filtered out and the ignored body, and agree on
-every leg.
-
 <a id="shapes"></a>
 ## JOLT-3: the level's shapes
 
