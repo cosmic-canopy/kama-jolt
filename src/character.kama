@@ -1,0 +1,144 @@
+// jolt's character controller, Jolt's `CharacterVirtual`: the value types a program fills in and reads back. The
+// characters themselves are the system's (system.kama), handed out as `CharacterId`s, as bodies are.
+//
+// A `CharacterVirtual` is not a body: it moves by sweeping its shape through the world when the program updates it, so
+// the program decides when in its frame the character moves and what velocity it asks for. Nothing in the simulation
+// sees it, unless its system made it with an inner body (AGENTS.jolt.md § Decided, 6): a kinematic body the character
+// moves with itself, which rays, other bodies and Jolt's contacts then meet.
+
+import {
+    std::math::Vec3,
+    BodyId,
+    MotionType,
+    jolt::native::JPH_Vec3,
+    jolt::native::JPH_CharacterBaseSettings,
+    jolt::native::JPH_CharacterVirtualSettings,
+    jolt::native::JPH_ExtendedUpdateSettings,
+    jolt::native::JPH_BackFaceMode,
+    jolt::native::jolt_seam_character_virtual_defaults,
+    jolt::native::jolt_seam_extended_update_defaults,
+};
+
+export { CharacterId, CharacterVirtualSettings, ExtendedUpdateSettings, GroundState, BackFaceMode, CharacterContact };
+
+// A character, by the `CharacterID` its system gave it. A system numbers its characters 1, 2, 3… in the order it makes
+// them and never reuses a number, so a removed character's id names nothing after, and the same calls give the same ids
+// on every run: Jolt's own counter is the process's (`CharacterID::sNextCharacterID`), which its determinism scene
+// resets before making characters. Plain data, as a `BodyId` is.
+type value CharacterId implements Equatable<This> {
+    uint32 id;
+
+    public ctor fromRaw(uint32 raw) { this.id = raw; }
+    public ctor invalid() { this.id = 0xFFFFFFFF; }
+
+    public const fn uint32 raw() { return this.id; }
+    public const fn bool isValid() { return this.id != 0xFFFFFFFF; }
+    public const fn bool equals(const ref CharacterId other) { return this.id == other.id; }
+}
+
+// Whether a character stands, as of its last update: Jolt's `CharacterBase::EGroundState`.
+//   OnGround       on ground no steeper than its maximum slope
+//   OnSteepGround  on ground steeper than its maximum slope, which it slides down
+//   NotSupported   touching something that does not hold it up
+//   InAir          touching nothing below
+type enum GroundState { OnGround, OnSteepGround, NotSupported, InAir }
+
+// Whether a character collides with the back of a triangle: Jolt's `EBackFaceMode`.
+type enum BackFaceMode { IgnoreBackFaces, CollideWithBackFaces }
+
+// What a character is made with, beside its shape: Jolt's `CharacterVirtualSettings` under Jolt's names. `defaults()`
+// reads Jolt's own defaults through the seam, never through joltc's `JPH_CharacterVirtualSettings_Init`, which makes an
+// `EmptyShape` on each call that nothing frees. Each field is public. Angles are radians.
+type value CharacterVirtualSettings {
+    public Vec3 up;                              // the character's up, Jolt's (0, 1, 0)
+    public Vec3 supportingVolumeNormal;          // the plane, in the character's own space, whose contacts behind it
+    public float32 supportingVolumeConstant;     //   can hold it up: normal · p + constant = 0, Jolt's (0, 1, 0), -1e10
+    public float32 maxSlopeAngle;                // the steepest ground it stands on, Jolt's 50 degrees
+    public bool enhancedInternalEdgeRemoval;
+    public float32 mass;                         // kg: how hard it presses on what it stands on, Jolt's 70
+    public float32 maxStrength;                  // N: the most it pushes other bodies with, Jolt's 100
+    public Vec3 shapeOffset;                     // the shape's offset from the character's position
+    public BackFaceMode backFaceMode;
+    public float32 predictiveContactDistance;
+    public uint32 maxCollisionIterations;
+    public uint32 maxConstraintIterations;
+    public float32 minTimeRemaining;
+    public float32 collisionTolerance;
+    public float32 characterPadding;             // how far it keeps from what it meets, Jolt's 0.02 m
+    public uint32 maxNumHits;
+    public float32 hitReductionCosMaxAngle;
+    public float32 penetrationRecoverySpeed;
+
+    public unsafe ctor defaults()
+    {
+        JPH_CharacterBaseSettings b = JPH_CharacterBaseSettings.zero();
+        JPH_CharacterVirtualSettings s = JPH_CharacterVirtualSettings.zero();
+        jolt_seam_character_virtual_defaults(common: addr(of: b), settings: addr(of: s));
+        this.up = fromJolt(v: b.up);
+        this.supportingVolumeNormal = fromJolt(v: b.supportingVolume.normal);
+        this.supportingVolumeConstant = b.supportingVolume.distance;
+        this.maxSlopeAngle = b.maxSlopeAngle;
+        this.enhancedInternalEdgeRemoval = b.enhancedInternalEdgeRemoval;
+        this.mass = s.mass;
+        this.maxStrength = s.maxStrength;
+        this.shapeOffset = fromJolt(v: s.shapeOffset);
+        this.backFaceMode = s.backFaceMode == JPH_BackFaceMode::JPH_BackFaceMode_IgnoreBackFaces
+            ? BackFaceMode::IgnoreBackFaces : BackFaceMode::CollideWithBackFaces;
+        this.predictiveContactDistance = s.predictiveContactDistance;
+        this.maxCollisionIterations = s.maxCollisionIterations;
+        this.maxConstraintIterations = s.maxConstraintIterations;
+        this.minTimeRemaining = s.minTimeRemaining;
+        this.collisionTolerance = s.collisionTolerance;
+        this.characterPadding = s.characterPadding;
+        this.maxNumHits = s.maxNumHits;
+        this.hitReductionCosMaxAngle = s.hitReductionCosMaxAngle;
+        this.penetrationRecoverySpeed = s.penetrationRecoverySpeed;
+    }
+}
+
+// What Jolt's `ExtendedUpdate` adds to an update, Jolt's `CharacterVirtual::ExtendedUpdateSettings`: sticking to the
+// floor when the ground falls away under a walking character, and walking up a step. A zero step turns either off.
+// `defaults()` reads Jolt's own through the seam.
+type value ExtendedUpdateSettings {
+    public Vec3 stickToFloorStepDown;            // Jolt's (0, -0.5, 0)
+    public Vec3 walkStairsStepUp;                // Jolt's (0, 0.4, 0)
+    public float32 walkStairsMinStepForward;     // Jolt's 0.02 m
+    public float32 walkStairsStepForwardTest;    // Jolt's 0.15 m
+    public float32 walkStairsCosAngleForwardContact;   // Jolt's cos(75 degrees)
+    public Vec3 walkStairsStepDownExtra;         // Jolt's zero
+
+    public unsafe ctor defaults()
+    {
+        JPH_ExtendedUpdateSettings s = JPH_ExtendedUpdateSettings.zero();
+        jolt_seam_extended_update_defaults(settings: addr(of: s));
+        this.stickToFloorStepDown = fromJolt(v: s.stickToFloorStepDown);
+        this.walkStairsStepUp = fromJolt(v: s.walkStairsStepUp);
+        this.walkStairsMinStepForward = s.walkStairsMinStepForward;
+        this.walkStairsStepForwardTest = s.walkStairsStepForwardTest;
+        this.walkStairsCosAngleForwardContact = s.walkStairsCosAngleForwardContact;
+        this.walkStairsStepDownExtra = fromJolt(v: s.walkStairsStepDownExtra);
+    }
+}
+
+// One of a character's contacts as of its last update, Jolt's `CharacterVirtual::Contact`: with a body, or with another
+// character of its system, whichever id is valid. Jolt holds them in an order of its own that does not depend on
+// threads (it sorts them, `CharacterVirtual.cpp`), and `PhysicsSystem.characterContacts` keeps it.
+@generate(of)
+type value CharacterContact {
+    public BodyId body;                // the body met, or invalid when it is a character
+    public CharacterId character;      // the character met, or invalid when it is a body
+    public Vec3 position;              // where, in the world
+    public Vec3 linearVelocity;        // the velocity of what was met, there
+    public Vec3 contactNormal;         // pointing from what was met toward the character
+    public Vec3 surfaceNormal;         // the surface's own normal, there
+    public float32 distance;           // how far apart, negative when they overlap
+    public float32 fraction;           // how far along the character's move it was met, 0 to 1
+    public MotionType motionType;      // of the body met
+    public bool isSensor;              // the body met is a sensor
+    public bool hadCollision;          // the character collided with it, rather than only coming near
+    public bool wasDiscarded;          // a contact listener set it aside
+    public bool canPushCharacter;
+    public bool isBackFacing;          // the character met the back of a triangle
+}
+
+fn Vec3 fromJolt(JPH_Vec3 v) { return Vec3.of(x: v.x, y: v.y, z: v.z); }

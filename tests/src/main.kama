@@ -1,7 +1,9 @@
 // @kama/jolt's tests, one program: every case counted, every failure printed as one `FAIL <name>: <why>` line, and the
-// last line the count the gate reads, `jolt tests: <n> cases, <f> failed`.
+// last line the count the gate reads, `jolt tests: <n> cases, <f> failed`. With `misuses` or `misuse <name>` it lists
+// or makes one of the package's panics instead (misuse.kama).
 
-import { core::println, settingsCases, shapeCases, bodyCases, layerCases, steppingCases, determinismCases };
+import { core::println, core::env::args, std::collections::DynamicArray, settingsCases, shapeCases, bodyCases,
+         layerCases, steppingCases, characterCases, determinismCases, listMisuses, runMisuse };
 export { Run };
 
 type resource Run {
@@ -21,6 +23,17 @@ type resource Run {
 }
 
 fn uint8 main() {
+    DynamicArray<string> all = DynamicArray.empty();
+    foreach (string a in args()) { all.add(item: give a); }
+    if (all.length() == 1 && all[0] == "misuses") {
+        listMisuses();
+        return 0;
+    }
+    if (all.length() == 2 && all[0] == "misuse") { return runMisuse(name: all[1]); }
+    if (all.length() != 0) {
+        println(s: "jolt tests: run with no arguments, with `misuses`, or with `misuse <name>`");
+        return 2;
+    }
     Run run = Run.make();
     // The shapes first: a shape made before any system starts Jolt itself, which only the first thing made can show.
     shapeCases(run: ref run);
@@ -28,6 +41,7 @@ fn uint8 main() {
     bodyCases(run: ref run);
     layerCases(run: ref run);
     steppingCases(run: ref run);
+    characterCases(run: ref run);
     determinismCases(run: ref run);
     int32 n = run.count();
     int32 f = run.failures();

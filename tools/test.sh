@@ -2,7 +2,8 @@
 # tools/test.sh — @kama/jolt's gate: the roadmap's shape, `kama check` on the package and on its tests (natively and for
 # the web), then the tests program built debug and release and run natively, and built for the web, debug and release,
 # and run under node. Every leg holds the fixed scene's hash to the one recorded (AGENTS.jolt.md § Decided, 5), so the
-# legs together hold Jolt's cross-platform determinism: native against wasm, Jolt at -O0 against Jolt optimized.
+# legs together hold Jolt's cross-platform determinism: native against wasm, Jolt at -O0 against Jolt optimized. Every
+# leg then runs each of the package's panics, one to a run (tests/src/misuse.kama).
 #
 #   tools/test.sh
 #
@@ -36,6 +37,35 @@ counted() {
         failed=1
     fi
 }
+# Each misuse the program lists, run on its own: it must end its run failing, printing `kama: panic: ` and its message,
+# which only the panic prints. The listing's last line says how many there are, so a list cut short fails. The rest of
+# the arguments are the command that runs the program, from tests/.
+misused() {
+    local leg="$1"; shift
+    local list want n=0
+    if ! list=$( (cd tests && "$@" misuses) 2>&1 ); then
+        echo "FAIL the misuses ($leg): the listing failed: $(tail -1 <<<"$list")"
+        failed=1
+        return
+    fi
+    want=$(sed -n 's/^jolt misuses: \([0-9]*\)$/\1/p' <<<"$list")
+    while IFS=$'\t' read -r name message; do
+        [ -n "$message" ] || continue
+        local out code=0
+        out=$( (cd tests && "$@" misuse "$name") 2>&1 ) || code=$?
+        if [ "$code" = 0 ] || ! grep -qF "kama: panic: $message" <<<"$out"; then
+            echo "FAIL misuse $name ($leg): exit $code, $(tail -1 <<<"$out")"
+            failed=1
+        fi
+        n=$((n + 1))
+    done <<<"$list"
+    if [ -z "$want" ] || [ "$n" != "$want" ]; then
+        echo "FAIL the misuses ($leg): ran $n of ${want:-a count the listing never stated}"
+        failed=1
+    fi
+    echo "jolt misuses: $n run, each to be ended by its panic ($leg)"
+}
+
 # Builds into a fresh path, so a failed build leaves nothing to run.
 build() {
     local out="$1"; shift
@@ -67,6 +97,7 @@ for mode in debug release; do
         (cd tests && "./out/native-$mode/jolttests$EXE") > "$log" 2>&1 || true
         grep -E '^(FAIL|jolt tests:)' "$log" || true
         counted "$log" "native $mode"
+        misused "native $mode" "./out/native-$mode/jolttests$EXE"
     else
         echo "FAIL the tests (native $mode): the build failed"
         failed=1
@@ -85,6 +116,7 @@ for mode in debug release; do
             (cd tests && node "out/wasm-$mode/jolttests.js") > "$log" 2>&1 || true
             grep -E '^(FAIL|jolt tests:)' "$log" || true
             counted "$log" "wasm $mode"
+            misused "wasm $mode" node "out/wasm-$mode/jolttests.js"
             # A release build's JS that still names emscripten's `UTF8ToString` was never run through Closure, so the
             # leg would test nothing of what a program ships.
             if [ "$mode" = release ] && grep -q 'UTF8ToString' "tests/out/wasm-$mode/jolttests.js"; then

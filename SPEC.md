@@ -4,9 +4,10 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its reasons are
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-12-05, kama 0.9.1068): a physics system, its layers and its job system; box and sphere
-shapes; static, kinematic and dynamic bodies; a step and its report; held by 73 cases natively on Windows (debug and
-release) and 72 on wasm under node (debug and release), a fixed scene's hash equal on all four. Not published.
+**Where it stands** (2026-12-05, kama 0.9.1068): a physics system, its layers and its job system; box, sphere and
+capsule shapes; static, kinematic and dynamic bodies; Jolt's `CharacterVirtual`; a step and its report; held by 142
+cases natively on Windows (debug and release) and 141 on wasm under node (debug and release), a fixed scene's hash
+equal on all four, and each of its panics run on its own on all four. Not published.
 
 ## Using it
 
@@ -34,8 +35,9 @@ describes. Stepping into Jolt at `-O0` is a fair choice for a session that debug
 
 ## The system
 
-`PhysicsSystem` is one Jolt physics system and owns every Jolt object in it: its bodies, its layer tables and its job
-system. A program holds `BodyId`s, plain data. Dropping the system frees all of it.
+`PhysicsSystem` is one Jolt physics system and owns every Jolt object in it: its bodies, its characters, its layer
+tables and its job system. A program holds `BodyId`s and `CharacterId`s, plain data. Dropping the system frees all of
+it.
 
 - **`ctor Result<PhysicsSystem, PhysicsError> create(PhysicsSettings settings, const ref Layers layers)`** starts Jolt
   if nothing has, and makes the system. It refuses settings Jolt would not honour as asked, as `SettingsRefused`;
@@ -72,13 +74,16 @@ A layer out of range is a program's mistake, not its input, so it panics as an i
 
 ## Shapes
 
-`Shape` is a collision shape. Jolt counts its references: each body made from a shape holds its own, so a shape may be
-dropped once its bodies are made, and one shape may serve any number of bodies.
+`Shape` is a collision shape. Jolt counts its references: each body or character made from a shape holds its own, so
+a shape may be dropped once they are made, and one shape may serve any number.
 
 | | refuses, as `ShapeFailed` |
 |---|---|
 | `ctor Result<Shape, PhysicsError> box(Vec3 halfExtent)` | a half extent not above 0.05 m on every axis, Jolt's convex radius, or not finite |
 | `ctor Result<Shape, PhysicsError> sphere(float32 radius)` | a radius not above 0, or not finite |
+| `ctor Result<Shape, PhysicsError> capsule(float32 halfHeightOfCylinder, float32 radius)` | either not above 0, or not finite: a capsule of no height is a sphere, which `sphere` makes |
+
+A capsule stands about its centre along Y, its whole height 2 × (`halfHeightOfCylinder` + `radius`).
 
 ## Bodies
 
@@ -94,6 +99,51 @@ dropped once its bodies are made, and one shape may serve any number of bodies.
 - **`BodyId`** is Jolt's `BodyID`, its index and sequence number: `raw()`, `fromRaw(raw:)`, `invalid()`, `isValid()`,
   `equals(other:)`.
 
+## Characters
+
+A character is Jolt's `CharacterVirtual`: a shape the program moves by setting its velocity, which slides along what
+it meets, walks up steps and stands on ground, and is not a body, so the simulation never moves it. The system owns its
+characters as it owns its bodies, and hands out a `CharacterId` for each.
+
+- **`fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, Vec3 position, Quat
+  rotation, uint32 objectLayer)`** makes one. It collides as `objectLayer`'s row of the system's `Layers` says; a layer
+  the system does not have panics. Nothing else is refused.
+- **`fn Result<CharacterId, PhysicsError> addCharacterWithInnerBody(…, const ref Shape innerBodyShape, uint32
+  innerBodyLayer)`** makes one with an inner body (AGENTS.jolt.md § Decided, 6): a kinematic body in `innerBodyLayer`
+  that the character carries with it, so rays, bodies and contacts see the character, while the character's own moves
+  pass through it. It counts against the system's bodies, `BodyLimit` when there is no room, and nothing is kept.
+  `characterInnerBody` answers its `BodyId`, invalid for a character without one.
+- **`removeCharacter(CharacterId character)`** removes it and its inner body. `characterCount()` counts them.
+- **Ids.** A system numbers its characters 1, 2… in the order made, and never gives a removed one's number again, so
+  the same program gets the same ids on every run. `CharacterId` is `raw()`, `fromRaw(raw:)`, `invalid()`,
+  `isValid()` and `equals(other:)`. An id the system does not hold panics.
+- **`CharacterVirtualSettings.defaults()`** are Jolt's own, read from Jolt: up +Y, a supporting volume that takes every
+  contact, a maximum slope of 50°, a mass of 70 kg pressed on what it stands on, a strength of 100 N to push bodies,
+  a padding of 0.02 m, and Jolt's iteration counts and tolerances. Each field is public, under Jolt's name. A walker
+  usually sets `shapeOffset`, its shape's centre above its feet, and a supporting volume that takes only the contacts
+  of its lower half sphere, as Jolt's samples do.
+
+**Moving one, each step, before the system's `step`**, as Jolt's samples do:
+- **`setCharacterLinearVelocity`**, then **`updateCharacter(character, deltaTime)`**, Jolt's `Update`, which moves it
+  by that velocity, colliding and sliding; or **`extendedUpdateCharacter(character, deltaTime, settings)`**, Jolt's
+  `ExtendedUpdate`, which also walks it up a step in its way and sticks it to the floor when the ground falls away under
+  it. `ExtendedUpdateSettings.defaults()` are Jolt's: 0.5 m down to the floor and 0.4 m up a step.
+- **The velocity stays the program's.** An update moves the character and leaves its velocity as set, a wall or a
+  landing included; gravity and stopping are the program's to apply. Only the extended update changes it, on ground too
+  steep to stand on, where it first takes away what pushes into the slope. A character standing on a walkable slope
+  creeps down it by whatever gravity the program gives it while it stands: Jolt's own samples give one step's worth,
+  and a program that gives none holds still.
+
+**Read back:** `characterPosition`, `characterRotation` and `characterLinearVelocity`, each with its setter;
+`characterGroundState` (`OnGround`, `OnSteepGround`, `NotSupported`, `InAir`), `characterGroundPosition`,
+`characterGroundNormal`, `characterGroundVelocity` and `characterGroundBody`, as of its last update; and
+`characterContacts`, what it touched in its last update, in Jolt's order, which Jolt sorts: each a `CharacterContact`
+naming the body or the character met, where, both normals, the distance and fraction, the body's motion type, and
+whether the character collided with it.
+
+**Characters meet each other** through Jolt's `CharacterVsCharacterCollisionSimple`, which checks each against every
+other: its cost grows with the square of their number.
+
 ## Stepping
 
 - **`fn StepReport step(float32 deltaTime, int32 collisionSteps)`** advances the simulation `deltaTime` seconds in
@@ -107,9 +157,9 @@ dropped once its bodies are made, and one shape may serve any number of bodies.
 
 **A program that makes the same bodies in the same order and steps them the same way gets the same bits on every
 target and at every thread count**, Jolt's cross-platform determinism (AGENTS.jolt.md § Decided, 5). The tests hold it
-with a fixed scene, a floor, a pyramid of ten boxes, three spheres and a turned box, stepped 240 times at 60 Hz, whose
-hash of every body's position, rotation and velocities is recorded once and held on every leg and at 1, 4 and the
-default worker threads. A change to Jolt, joltc, the configuration or the scene re-records it, with its reason.
+with a fixed scene, a floor, a pyramid of ten boxes, three spheres, a turned box and two characters walking into it,
+one with an inner body, stepped 240 times at 60 Hz, whose hash of every body's position, rotation and velocities and
+every character's state is recorded once and held on every leg and at 1, 4 and the default worker threads. A change to Jolt, joltc, the configuration or the scene re-records it, with its reason.
 
 Jolt's own conditions hold for a program: the same calls in the same order; and what Jolt answers in no fixed order
 (broad-phase query results, contact callbacks, its list of active bodies) sorted before it decides anything.
@@ -123,7 +173,9 @@ target (`third_party/VENDORED.md`):
 - each platform's vector unit, as Jolt's CMake builds it: AVX2, BMI, POPCNT, LZCNT and F16C on x86-64, so a program
   needs an x86-64 processor with AVX2; SIMD128 on wasm; NEON on arm64;
 - `-ffp-contract=off` and the defines in kama.json's `cxxflags`, which reach every C++ file of a program;
-- a seam (`csrc/seam/`) that fails the build if any of this is lost, and answers the job system's concurrency.
+- a seam (`csrc/seam/`) that fails the build if any of this is lost, and answers what joltc lacks: the job system's
+  concurrency, Jolt's ceilings, Jolt's own defaults for a character and its extended update, and a character made from
+  settings kama cannot name whole, their `base` member being a kama keyword.
 
 ## Errors
 

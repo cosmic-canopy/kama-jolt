@@ -18,16 +18,23 @@ module, never this package, so kyoten's own solver can replace it later behind t
 ## Where things stand
 
 **Seeded on 2026-12-05 on kama 0.9.1068+g41baf742, kyoten's pin.** Built: Jolt v5.6.0 and joltc `886e088` vendored and
-built by kama; a physics system with its layers and its job system; box and sphere shapes; static, kinematic and
-dynamic bodies added, read and removed; a step and its report; and the determinism hash, equal natively (debug and
-release) and on wasm under node (debug and release) ([SPEC.md](SPEC.md)). 73 cases natively and 72 on wasm; 63 of 66
-mutations caught, the other three shown equivalent (below). Next: Jolt's `CharacterVirtual` and the
-queries kyoten's player needs ([ROADMAP.md](ROADMAP.md)).
+built by kama; a physics system with its layers and its job system; box, sphere and capsule shapes; static, kinematic
+and dynamic bodies added, read and removed; Jolt's `CharacterVirtual`, the same day; a step and its report; and the
+determinism hash, its scene walked by two characters, equal natively (debug and release) and on wasm under node (debug
+and release) ([SPEC.md](SPEC.md)). 142 cases natively and 141 on wasm, and each of the package's 13 panics run on its
+own on every leg. Mutations: the seeding's 63 of 66 caught, the other three shown equivalent; the character
+controller's, 107 of 112 caught, once the tests were sharpened and the misuse leg added for the 18 that first survived,
+and the 16 kama refused (a value's field left unset) rewritten as changed values; the other five shown equivalent or out
+of a test's reach (below). Next: the queries kyoten's player needs ([ROADMAP.md](ROADMAP.md)).
 
 **The gate is `tools/test.sh`.** Run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and node) with
 `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then falls back
-to `../kama`'s own build. Its first step names the compiler it runs. The vendored tree is committed, so the gate needs no network; `tools/vendor-jolt.sh` is run
-only to move a pin.
+to `../kama`'s own build. Its first step names the compiler it runs. The vendored tree is committed, so the gate needs
+no network; `tools/vendor-jolt.sh` is run only to move a pin.
+- **Each leg also runs the package's panics,** one to a run, since a panic ends a program: the tests program, given
+  `misuses`, lists each misuse and the message its panic prints, and given `misuse <name>`, makes that one call
+  (`tests/src/misuse.kama`). The gate holds every run listed to a failing exit and its message. One panic no run
+  reaches: a system's character ids spent, after 4,294,967,294 characters.
 
 ## Decided
 
@@ -117,9 +124,34 @@ Each is the conventional path or the only one that builds, reported to the owner
   those settings as `SettingsRefused`. Nothing else can fail: joltc's `JPH_Init` answers true and its constructors
   answer `new`'s object, an allocation that fails aborting, as Jolt's own does. So the package has no error kind for
   them, and `PhysicsError` is `@nonExhaustive` for the refusals still to be bound.
+- **Characters are the system's, numbered by it from 1** in the order made, a removed one's number never given again.
+  Jolt's own `CharacterID` comes from a process-wide counter, so two runs of one program number their characters alike
+  only if something resets it, as Jolt's determinism scene does (`CharacterID::sSetNextCharacterID()` in
+  `PerformanceTest/CharacterVirtualScene.h`). The system hands Jolt its own number as each character's ID.
+- **Every character meets every other through Jolt's `CharacterVsCharacterCollisionSimple`,** as Jolt's samples, its
+  determinism scene and the-mallow-man do. It checks each character against every other, which Jolt's header calls
+  brute force, advising a hierarchical structure for many: the stopgap at a crowd's scale, which JOLT-11 replaces. It is
+  not thread safe, which the system's one-thread rule already covers.
+- **A character's defaults are read from Jolt through the seam,** not through joltc's
+  `JPH_CharacterVirtualSettings_Init`, which makes an `EmptyShape` for the settings' shape on every call and never frees
+  it at this pin, so a program making settings in a loop would leak. Reported upstream with the seam's other pieces.
+- **The seam joins a character's settings from their two halves,** since kama cannot name the struct's `base` member,
+  `base` being a kama keyword.
+- **A character whose inner body Jolt could not make is refused as `BodyLimit`, and destroyed:** with the system's
+  bodies at `maxBodies`, Jolt makes the character anyway, its inner body's id invalid.
+- **No user data on a character:** Jolt hands it to the inner body and to contacts, which nothing reads yet. Queries
+  decide whether a hit on an inner body names its character through it.
+- **No `updateGroundVelocity` yet:** Jolt's cheap refresh of the ground's velocity after a step matters only on ground
+  that moves between one update and the next, a body the program moves, which the package cannot move yet.
 - **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
   `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
-  and the object-layer pair filter decides every pair, so the steps and the hash are the same.
+  and the object-layer pair filter decides every pair, so the steps and the hash are the same. For characters: a
+  character's back-face mode and enhanced internal edge removal, and its hit reduction's angle, matter only against a
+  triangle mesh or a height field, which the package cannot make yet: Jolt reduces a character's hits only past
+  `maxNumHits` on one body. And the order in which a dropped system frees its crowd and itself: the crowd holds its
+  characters' pointers alone and frees only its list.
+- **A mutation no case can see, and not equivalent:** a refused character left unfreed, a leak. The tests hold no
+  count of Jolt's allocations.
 
 ## Departures
 

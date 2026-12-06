@@ -1,12 +1,12 @@
 # @kama/jolt
 
 [Jolt Physics](https://github.com/jrouwe/JoltPhysics) for every [kama](https://kama-lang.org) target, natively and on
-the web: rigid bodies and shapes now, Jolt's character controller and queries next, deterministic across platforms.
+the web: rigid bodies, shapes and Jolt's character controller now, queries next, deterministic across platforms.
 Jolt and its C API, [joltc](https://github.com/amerkoleci/joltc), are vendored and compiled by kama from source, with
 no CMake.
 
-**Status: a physics system, box and sphere shapes, bodies and stepping are built,** a fixed scene's result bit for bit
-the same natively and on wasm, debug and release. [SPEC.md](SPEC.md) is what is built, [ROADMAP.md](ROADMAP.md) what
+**Status: a physics system, box, sphere and capsule shapes, bodies, characters and stepping are built,** a fixed
+scene's result bit for bit the same natively and on wasm, debug and release. [SPEC.md](SPEC.md) is what is built, [ROADMAP.md](ROADMAP.md) what
 comes next.
 
 **Name `jolt` in your program's `debug.optimize`.** A debug build compiles every package at `-O0`, and only your

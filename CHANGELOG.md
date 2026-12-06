@@ -12,11 +12,16 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `PhysicsSystem`, `PhysicsSettings`, `Layers` and `PhysicsError`: a physics system with its layer tables and its job
   system, Jolt's thread pool natively and the calling thread on the web, and `concurrency()`; settings Jolt would not
   honour as asked refused as `SettingsRefused`, `PhysicsSettings.valid()` and Jolt's ceilings.
-- `Shape`: boxes and spheres, a size Jolt cannot take (not above its convex radius, or not finite) refused as
+- `Shape`: boxes, spheres and capsules, a size Jolt cannot take (not above its convex radius, or not finite) refused as
   `ShapeFailed` before Jolt is asked.
 - `BodyId`, `BodyCreationSettings` and `MotionType`: static, kinematic and dynamic bodies added, read back and removed.
 - `step` and `StepReport`: a step in collision steps, and which capacity, if any, dropped contacts.
-- The tests: 73 cases natively and 72 on wasm, a fixed scene's hash held on every leg and at three thread counts.
+- Characters, Jolt's `CharacterVirtual`: `addCharacter` and `addCharacterWithInnerBody`, `CharacterId`,
+  `CharacterVirtualSettings` and `ExtendedUpdateSettings` with Jolt's own defaults, `updateCharacter` and
+  `extendedUpdateCharacter`, the ground's state, position, normal, velocity and body, `characterContacts`, and every
+  character meeting every other.
+- The tests: 142 cases natively and 141 on wasm, a fixed scene's hash, two characters in it, held on every leg and at
+  three thread counts, and each of the package's panics run on its own on every leg.
 
 ### Notes
 

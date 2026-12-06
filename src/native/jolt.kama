@@ -14,7 +14,9 @@
 
 export {
     JPH_Vec3, JPH_Quat, JPH_PhysicsSystemSettings, JobSystemThreadPoolConfig,
-    JPH_MotionType, JPH_Activation,
+    JPH_Plane, JPH_CharacterBaseSettings, JPH_CharacterVirtualSettings, JPH_ExtendedUpdateSettings,
+    JPH_CharacterContact,
+    JPH_MotionType, JPH_Activation, JPH_GroundState, JPH_BackFaceMode,
     JPH_INVALID_BODY_ID,
     JPH_Init, JPH_JobSystemThreadPool_Create, JPH_JobSystem_Destroy,
     JPH_BroadPhaseLayerInterfaceTable_Create, JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer,
@@ -23,13 +25,24 @@ export {
     JPH_PhysicsSystem_Create, JPH_PhysicsSystem_Destroy, JPH_PhysicsSystem_Update,
     JPH_PhysicsSystem_OptimizeBroadPhase, JPH_PhysicsSystem_GetBodyInterface, JPH_PhysicsSystem_SetGravity,
     JPH_PhysicsSystem_GetNumBodies,
-    JPH_BoxShape_Create, JPH_SphereShape_Create, JPH_Shape_Destroy,
+    JPH_BoxShape_Create, JPH_SphereShape_Create, JPH_CapsuleShape_Create, JPH_Shape_Destroy,
     JPH_BodyCreationSettings_Create3, JPH_BodyCreationSettings_Destroy,
     JPH_BodyCreationSettings_SetFriction, JPH_BodyCreationSettings_SetRestitution,
     JPH_BodyInterface_CreateAndAddBody, JPH_BodyInterface_RemoveAndDestroyBody,
     JPH_BodyInterface_GetPosition, JPH_BodyInterface_GetRotation,
     JPH_BodyInterface_GetLinearVelocity, JPH_BodyInterface_GetAngularVelocity,
     JPH_BodyInterface_IsActive,
+    JPH_CharacterBase_Destroy, JPH_CharacterVsCharacterCollision_CreateSimple,
+    JPH_CharacterVsCharacterCollisionSimple_AddCharacter, JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter,
+    JPH_CharacterVsCharacterCollision_Destroy, JPH_CharacterVirtual_SetCharacterVsCharacterCollision,
+    JPH_CharacterVirtual_GetLinearVelocity, JPH_CharacterVirtual_SetLinearVelocity,
+    JPH_CharacterVirtual_GetPosition, JPH_CharacterVirtual_SetPosition,
+    JPH_CharacterVirtual_GetRotation, JPH_CharacterVirtual_SetRotation,
+    JPH_CharacterVirtual_GetInnerBodyID, JPH_CharacterVirtual_Update, JPH_CharacterVirtual_ExtendedUpdate,
+    JPH_CharacterVirtual_GetNumActiveContacts, JPH_CharacterVirtual_GetActiveContact,
+    JPH_CharacterBase_GetGroundState, JPH_CharacterBase_GetGroundPosition, JPH_CharacterBase_GetGroundNormal,
+    JPH_CharacterBase_GetGroundVelocity, JPH_CharacterBase_GetGroundBodyId,
+    jolt_seam_character_virtual_defaults, jolt_seam_character_virtual_create, jolt_seam_extended_update_defaults,
     jolt_seam_concurrency, jolt_seam_max_bodies, jolt_seam_max_body_pairs, jolt_seam_max_contact_constraints,
 };
 
@@ -43,6 +56,10 @@ type extern enum JPH_MotionType : int32 {
     JPH_MotionType_Static, JPH_MotionType_Kinematic, JPH_MotionType_Dynamic
 }
 type extern enum JPH_Activation : int32 { JPH_Activation_Activate, JPH_Activation_DontActivate }
+type extern enum JPH_GroundState : int32 {
+    JPH_GroundState_OnGround, JPH_GroundState_OnSteepGround, JPH_GroundState_NotSupported, JPH_GroundState_InAir
+}
+type extern enum JPH_BackFaceMode : int32 { JPH_BackFaceMode_IgnoreBackFaces, JPH_BackFaceMode_CollideWithBackFaces }
 
 // JPH::BodyID::cInvalidBodyID: a C++ constant with no C spelling in joltc.h, so it is restated.
 comptime uint32 JPH_INVALID_BODY_ID = 0xFFFFFFFF;
@@ -86,6 +103,80 @@ type extern value JobSystemThreadPoolConfig {
     public int32 numThreads;
 }
 
+// A plane, `normal · p + distance = 0`: Jolt's `Plane` with its constant, which joltc names `distance`.
+@generate(of, zero)
+type extern value JPH_Plane {
+    public JPH_Vec3 normal;
+    public float32 distance;
+}
+
+@generate(zero)
+type extern value JPH_CharacterBaseSettings {
+    public JPH_Vec3 up;
+    public JPH_Plane supportingVolume;
+    public float32 maxSlopeAngle;
+    public bool enhancedInternalEdgeRemoval;
+    public UnsafeConstPtr shape;
+}
+
+// Bound WITHOUT its first field, `JPH_CharacterBaseSettings base`: `base` is a kama keyword, and a `type extern value`
+// field has no `@linkName`, so kama cannot name it (the-mallow-man's KAMA_GAPS has the repro). The seam takes the two
+// halves apart and joins them (`jolt_seam_character_virtual_defaults` and `_create`), so nothing here writes through
+// the struct's address.
+@generate(zero)
+type extern value JPH_CharacterVirtualSettings {
+    public uint32 ID;
+    public float32 mass;
+    public float32 maxStrength;
+    public JPH_Vec3 shapeOffset;
+    public JPH_BackFaceMode backFaceMode;
+    public float32 predictiveContactDistance;
+    public uint32 maxCollisionIterations;
+    public uint32 maxConstraintIterations;
+    public float32 minTimeRemaining;
+    public float32 collisionTolerance;
+    public float32 characterPadding;
+    public uint32 maxNumHits;
+    public float32 hitReductionCosMaxAngle;
+    public float32 penetrationRecoverySpeed;
+    public UnsafeConstPtr innerBodyShape;
+    public uint32 innerBodyIDOverride;
+    public uint32 innerBodyLayer;
+}
+
+@generate(zero)
+type extern value JPH_ExtendedUpdateSettings {
+    public JPH_Vec3 stickToFloorStepDown;
+    public JPH_Vec3 walkStairsStepUp;
+    public float32 walkStairsMinStepForward;
+    public float32 walkStairsStepForwardTest;
+    public float32 walkStairsCosAngleForwardContact;
+    public JPH_Vec3 walkStairsStepDownExtra;
+}
+
+@generate(zero)
+type extern value JPH_CharacterContact {
+    public uint64 hash;
+    public uint32 bodyB;
+    public uint32 characterIDB;
+    public uint32 subShapeIDB;
+    public JPH_Vec3 position;
+    public JPH_Vec3 linearVelocity;
+    public JPH_Vec3 contactNormal;
+    public JPH_Vec3 surfaceNormal;
+    public float32 distance;
+    public float32 fraction;
+    public JPH_MotionType motionTypeB;
+    public bool isSensorB;
+    public UnsafeConstPtr characterB;
+    public uint64 userData;
+    public UnsafeConstPtr material;
+    public bool hadCollision;
+    public bool wasDiscarded;
+    public bool canPushCharacter;
+    public bool isBackFacingContact;
+}
+
 // ---- functions -----------------------------------------------------------------------------------------------------
 
 extern fn bool JPH_Init();
@@ -108,6 +199,7 @@ extern fn uint32 JPH_PhysicsSystem_GetNumBodies(UnsafeConstPtr system);
 
 extern fn UnsafePtr JPH_BoxShape_Create(UnsafeConstPtr<JPH_Vec3> halfExtent, float32 convexRadius);
 extern fn UnsafePtr JPH_SphereShape_Create(float32 radius);
+extern fn UnsafePtr JPH_CapsuleShape_Create(float32 halfHeightOfCylinder, float32 radius);
 extern fn void JPH_Shape_Destroy(UnsafePtr shape);
 
 extern fn UnsafePtr JPH_BodyCreationSettings_Create3(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, JPH_MotionType motionType, uint32 objectLayer);
@@ -123,8 +215,34 @@ extern fn void JPH_BodyInterface_GetLinearVelocity(UnsafePtr bodyInterface, uint
 extern fn void JPH_BodyInterface_GetAngularVelocity(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> angularVelocity);
 extern fn bool JPH_BodyInterface_IsActive(UnsafeConstPtr bodyInterface, uint32 bodyID);
 
+extern fn void JPH_CharacterBase_Destroy(UnsafePtr character);
+extern fn UnsafePtr JPH_CharacterVsCharacterCollision_CreateSimple();
+extern fn void JPH_CharacterVsCharacterCollisionSimple_AddCharacter(UnsafePtr characterVsCharacter, UnsafePtr character);
+extern fn void JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter(UnsafePtr characterVsCharacter, UnsafePtr character);
+extern fn void JPH_CharacterVsCharacterCollision_Destroy(UnsafePtr listener);
+extern fn void JPH_CharacterVirtual_SetCharacterVsCharacterCollision(UnsafePtr character, UnsafePtr characterVsCharacterCollision);
+extern fn void JPH_CharacterVirtual_GetLinearVelocity(UnsafePtr character, UnsafePtr<JPH_Vec3> velocity);
+extern fn void JPH_CharacterVirtual_SetLinearVelocity(UnsafePtr character, UnsafeConstPtr<JPH_Vec3> velocity);
+extern fn void JPH_CharacterVirtual_GetPosition(UnsafePtr character, UnsafePtr<JPH_Vec3> position);
+extern fn void JPH_CharacterVirtual_SetPosition(UnsafePtr character, UnsafeConstPtr<JPH_Vec3> position);
+extern fn void JPH_CharacterVirtual_GetRotation(UnsafePtr character, UnsafePtr<JPH_Quat> rotation);
+extern fn void JPH_CharacterVirtual_SetRotation(UnsafePtr character, UnsafeConstPtr<JPH_Quat> rotation);
+extern fn uint32 JPH_CharacterVirtual_GetInnerBodyID(UnsafeConstPtr character);
+extern fn void JPH_CharacterVirtual_Update(UnsafePtr character, float32 deltaTime, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
+extern fn void JPH_CharacterVirtual_ExtendedUpdate(UnsafePtr character, float32 deltaTime, UnsafeConstPtr<JPH_ExtendedUpdateSettings> settings, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
+extern fn uint32 JPH_CharacterVirtual_GetNumActiveContacts(UnsafePtr character);
+extern fn void JPH_CharacterVirtual_GetActiveContact(UnsafePtr character, uint32 index, UnsafePtr<JPH_CharacterContact> result);
+extern fn JPH_GroundState JPH_CharacterBase_GetGroundState(UnsafePtr character);
+extern fn void JPH_CharacterBase_GetGroundPosition(UnsafePtr character, UnsafePtr<JPH_Vec3> position);
+extern fn void JPH_CharacterBase_GetGroundNormal(UnsafePtr character, UnsafePtr<JPH_Vec3> normal);
+extern fn void JPH_CharacterBase_GetGroundVelocity(UnsafePtr character, UnsafePtr<JPH_Vec3> velocity);
+extern fn uint32 JPH_CharacterBase_GetGroundBodyId(UnsafePtr character);
+
 // The package's own seam (csrc/seam/jolt_seam.h): what joltc lacks.
 extern fn int32 jolt_seam_concurrency(UnsafeConstPtr jobSystem);
 extern fn uint32 jolt_seam_max_bodies();
 extern fn uint32 jolt_seam_max_body_pairs();
 extern fn uint32 jolt_seam_max_contact_constraints();
+extern fn void jolt_seam_character_virtual_defaults(UnsafePtr<JPH_CharacterBaseSettings> common, UnsafePtr<JPH_CharacterVirtualSettings> settings);
+extern fn UnsafePtr jolt_seam_character_virtual_create(UnsafeConstPtr<JPH_CharacterBaseSettings> common, UnsafeConstPtr<JPH_CharacterVirtualSettings> settings, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, uint64 userData, UnsafePtr system);
+extern fn void jolt_seam_extended_update_defaults(UnsafePtr<JPH_ExtendedUpdateSettings> settings);

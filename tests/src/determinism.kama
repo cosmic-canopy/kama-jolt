@@ -1,7 +1,8 @@
 // Determinism, held by a committed hash (AGENTS.jolt.md § Decided, 5): a fixed scene stepped a fixed number of times,
-// every body's position, rotation and linear and angular velocity hashed field by field, never struct bytes, equal on
-// every leg: native and wasm, debug and release, one worker thread or Jolt's default, as Jolt's own CI holds one hash a
-// scene. A change to the scene, the step or the hash re-records SCENE_HASH, with the reason in its commit.
+// every body's position, rotation and linear and angular velocity and every character's state hashed field by field,
+// never struct bytes, equal on every leg: native and wasm, debug and release, one worker thread or Jolt's default, as
+// Jolt's own CI holds one hash a scene. A change to the scene, the step or the hash re-records SCENE_HASH, with the
+// reason in its commit.
 
 import {
     core::println,
@@ -15,6 +16,8 @@ import {
     jolt::BodyCreationSettings,
     jolt::MotionType,
     jolt::StepReport,
+    jolt::CharacterId,
+    jolt::GroundState,
     std::collections::DynamicArray,
     Run,
     makeSystem,
@@ -22,12 +25,17 @@ import {
     addBody,
     staticAt,
     dynamicAt,
+    addWalker,
+    addSolidWalker,
+    driveCharacter,
+    groundCode,
 };
 
 export { determinismCases };
 
-// Recorded on Windows natively, debug, on 2026-12-05, and held on every leg since.
-comptime uint64 SCENE_HASH = 1087119235982149000;
+// Recorded on Windows natively, debug, on 2026-12-05, when the scene gained its two characters, and held on every leg
+// since.
+comptime uint64 SCENE_HASH = 6865446945801567059;
 comptime int32 SCENE_STEPS = 240;
 
 type value Fnv {
@@ -43,9 +51,11 @@ type value Fnv {
     public const fn uint64 value() { return this.h; }
 }
 
-// The scene: a floor; a pyramid of ten boxes, four at its base; three spheres dropped onto it off its centre; and a box
-// dropped turned onto its top, so the bodies meet at angles and the pyramid falls apart unevenly.
-fn uint64 sceneHash(int32 threads) {
+// The scene: a floor; a pyramid of ten boxes, four at its base; three spheres dropped onto it off its centre; a box
+// dropped turned onto its top, so the bodies meet at angles and the pyramid falls apart unevenly; and two characters
+// walking into it from either side, driven as Jolt's own character scene drives its own, one with an inner body, which
+// is hashed among the bodies. `walkerX` is where the one with an inner body ends.
+fn uint64 sceneHash(int32 threads, ref float32 walkerX) {
     PhysicsSettings settings = PhysicsSettings.defaults();
     settings.threads = threads;
     Layers layers = Layers.movingAndStatic();
@@ -69,9 +79,16 @@ fn uint64 sceneHash(int32 threads) {
         rotation: Quat.fromAxisAngle(axis: Vec3.of(x: 0.6, y: 0.0, z: 0.8), rad: 0.7), motionType: MotionType::Dynamic,
         objectLayer: 1);
     bodies.add(item: addBody(system: ref system, shape: cube, settings: turned));
+    CharacterId solid = addSolidWalker(system: ref system, at: Vec3.of(x: -5.0, y: 0.0, z: 0.3));
+    CharacterId plain = addWalker(system: ref system, at: Vec3.of(x: 5.0, y: 0.0, z: -0.3));
+    bodies.add(item: system.characterInnerBody(character: solid));
     system.optimizeBroadPhase();
 
-    for (int32 s = 0; s < SCENE_STEPS; s = s + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
+    for (int32 s = 0; s < SCENE_STEPS; s = s + 1) {
+        driveCharacter(system: ref system, c: solid, walk: Vec3.of(x: 2.5, y: 0.0, z: 0.0), extended: true);
+        driveCharacter(system: ref system, c: plain, walk: Vec3.of(x: -2.0, y: 0.0, z: 0.1), extended: true);
+        StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
+    }
 
     Fnv h = Fnv.start();
     for (isize i = 0; i < bodies.length(); i = i + 1) {
@@ -82,7 +99,20 @@ fn uint64 sceneHash(int32 threads) {
         h.vec(v: system.linearVelocity(body: b));
         h.vec(v: system.angularVelocity(body: b));
     }
+    hashCharacter(h: ref h, system: system, c: solid);
+    hashCharacter(h: ref h, system: system, c: plain);
+    Vec3 end = system.characterPosition(character: solid);
+    walkerX = end.x;
     return h.value();
+}
+
+fn void hashCharacter(ref Fnv h, const ref PhysicsSystem system, CharacterId c) {
+    h.vec(v: system.characterPosition(character: c));
+    Quat q = system.characterRotation(character: c);
+    h.real(f: q.x); h.real(f: q.y); h.real(f: q.z); h.real(f: q.w);
+    h.vec(v: system.characterLinearVelocity(character: c));
+    h.word(w: groundCode(g: system.characterGroundState(character: c)));
+    h.vec(v: system.characterGroundNormal(character: c));
 }
 
 // Whether the scene came apart at all, so the hash is of bodies that met, not of a pyramid standing still.
@@ -103,10 +133,12 @@ fn bool sceneMoved() {
 }
 
 fn void determinismCases(ref Run run) {
-    uint64 first = sceneHash(threads: 0);
-    uint64 again = sceneHash(threads: 0);
-    uint64 one = sceneHash(threads: 1);
-    uint64 four = sceneHash(threads: 4);
+    float32 walkerX = 0.0;
+    uint64 first = sceneHash(threads: 0, walkerX: ref walkerX);
+    float32 unused = 0.0;
+    uint64 again = sceneHash(threads: 0, walkerX: ref unused);
+    uint64 one = sceneHash(threads: 1, walkerX: ref unused);
+    uint64 four = sceneHash(threads: 4, walkerX: ref unused);
     if (first != SCENE_HASH) { println(s: "jolt tests: the scene's hash on this leg is ${first}"); }
     run.check(name: "determinism: the scene's hash is the one recorded, on this leg", ok: first == SCENE_HASH,
         why: "it is ${first}, not ${SCENE_HASH}");
@@ -118,4 +150,7 @@ fn void determinismCases(ref Run run) {
         why: "${four} against ${first}");
     run.check(name: "determinism: a box dropped turned onto another knocks it off its place, so bodies meet",
         ok: sceneMoved(), why: "the box below did not move");
+    // Unhindered, 2.5 m/s for four seconds would take it from x -5 to 5.
+    run.check(name: "determinism: the scene's character with an inner body meets what is in its way, short of where it walked to",
+        ok: walkerX > -4.0 && walkerX < 4.5, why: "it ended at x ${walkerX}");
 }

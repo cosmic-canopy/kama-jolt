@@ -1,9 +1,16 @@
 // jolt::PhysicsSystem — one Jolt physics system and every body in it.
 //
 // ONE OWNER, HANDLES OUT (as the-mallow-man's PhysicsWorld). The system owns every Jolt object and callers hold
-// `BodyId`s, which are plain data. Jolt's objects point at the system that made them, and kama cannot say that one
+// `BodyId`s and `CharacterId`s, which are plain data. Jolt's objects point at the system that made them, and kama cannot say that one
 // resource must not outlive another, so the shape that cannot dangle is the one where nothing outlives the system
-// because nothing else owns anything. Dropping the system frees every body and its layer tables, then its job system.
+// because nothing else owns anything. Dropping the system frees its characters (each removing its inner body), then
+// every body and its layer tables, then its job system.
+//
+// CHARACTERS. A `CharacterVirtual` is not tracked by Jolt's system: the program updates each one itself, before the
+// step, as Jolt's samples do. The system numbers its characters 1, 2, 3… and holds them in that order, so a lookup is a
+// binary search and the order is the same on every run. Every character meets every other through Jolt's
+// `CharacterVsCharacterCollisionSimple`, which checks each against all the rest: Jolt's note says a crowd wants a
+// hierarchical checker, a later row.
 //
 // THREADS. Jolt runs its own workers inside `step`, natively; every method here is called from the thread that owns the
 // system. joltc keeps one temporary allocator for the process, so two systems are never stepped at once.
@@ -14,6 +21,7 @@
 import {
     std::math::Vec3,
     std::math::Quat,
+    std::collections::DynamicArray,
     PhysicsError,
     BodyId,
     MotionType,
@@ -22,12 +30,25 @@ import {
     StepReport,
     Layers,
     Shape,
+    CharacterId,
+    CharacterVirtualSettings,
+    ExtendedUpdateSettings,
+    GroundState,
+    BackFaceMode,
+    CharacterContact,
     jolt::native::JPH_Vec3,
     jolt::native::JPH_Quat,
     jolt::native::JPH_PhysicsSystemSettings,
     jolt::native::JobSystemThreadPoolConfig,
     jolt::native::JPH_MotionType,
     jolt::native::JPH_Activation,
+    jolt::native::JPH_Plane,
+    jolt::native::JPH_CharacterBaseSettings,
+    jolt::native::JPH_CharacterVirtualSettings,
+    jolt::native::JPH_ExtendedUpdateSettings,
+    jolt::native::JPH_CharacterContact,
+    jolt::native::JPH_GroundState,
+    jolt::native::JPH_BackFaceMode,
     jolt::native::JPH_INVALID_BODY_ID,
     jolt::native::JPH_Init,
     jolt::native::JPH_JobSystemThreadPool_Create,
@@ -55,6 +76,29 @@ import {
     jolt::native::JPH_BodyInterface_GetLinearVelocity,
     jolt::native::JPH_BodyInterface_GetAngularVelocity,
     jolt::native::JPH_BodyInterface_IsActive,
+    jolt::native::JPH_CharacterBase_Destroy,
+    jolt::native::JPH_CharacterVsCharacterCollision_CreateSimple,
+    jolt::native::JPH_CharacterVsCharacterCollisionSimple_AddCharacter,
+    jolt::native::JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter,
+    jolt::native::JPH_CharacterVsCharacterCollision_Destroy,
+    jolt::native::JPH_CharacterVirtual_SetCharacterVsCharacterCollision,
+    jolt::native::JPH_CharacterVirtual_GetLinearVelocity,
+    jolt::native::JPH_CharacterVirtual_SetLinearVelocity,
+    jolt::native::JPH_CharacterVirtual_GetPosition,
+    jolt::native::JPH_CharacterVirtual_SetPosition,
+    jolt::native::JPH_CharacterVirtual_GetRotation,
+    jolt::native::JPH_CharacterVirtual_SetRotation,
+    jolt::native::JPH_CharacterVirtual_GetInnerBodyID,
+    jolt::native::JPH_CharacterVirtual_Update,
+    jolt::native::JPH_CharacterVirtual_ExtendedUpdate,
+    jolt::native::JPH_CharacterVirtual_GetNumActiveContacts,
+    jolt::native::JPH_CharacterVirtual_GetActiveContact,
+    jolt::native::JPH_CharacterBase_GetGroundState,
+    jolt::native::JPH_CharacterBase_GetGroundPosition,
+    jolt::native::JPH_CharacterBase_GetGroundNormal,
+    jolt::native::JPH_CharacterBase_GetGroundVelocity,
+    jolt::native::JPH_CharacterBase_GetGroundBodyId,
+    jolt::native::jolt_seam_character_virtual_create,
     jolt::native::jolt_seam_concurrency,
 };
 
@@ -66,6 +110,9 @@ type resource PhysicsSystem {
     UnsafePtr bodies;      // JPH_BodyInterface*, the system's own
     uint32 layerCount;
     uint32 capacity;
+    UnsafePtr crowd;                        // JPH_CharacterVsCharacterCollision*, Jolt's simple one
+    DynamicArray<Held> characters;          // in the order made, which is the order of their ids
+    uint32 nextCharacter;
 
     public unsafe ctor Result<PhysicsSystem, PhysicsError> create(PhysicsSettings settings, const ref Layers layers)
     {
@@ -111,10 +158,19 @@ type resource PhysicsSystem {
         this.bodies = JPH_PhysicsSystem_GetBodyInterface(system: sys);
         this.layerCount = objects;
         this.capacity = settings.maxBodies;
+        this.crowd = JPH_CharacterVsCharacterCollision_CreateSimple();
+        this.characters = DynamicArray.empty();
+        this.nextCharacter = 1;
     }
 
+    // Characters first: each one's inner body is removed from the system by the character itself.
     unsafe ~PhysicsSystem()
     {
+        for (isize i = 0; i < this.characters.length(); i = i + 1) {
+            Held h = this.characters[i];
+            JPH_CharacterBase_Destroy(character: cast<UnsafePtr>(h.handle));
+        }
+        JPH_CharacterVsCharacterCollision_Destroy(listener: this.crowd);
         JPH_PhysicsSystem_Destroy(system: this.system);
         JPH_JobSystem_Destroy(jobSystem: this.jobs);
     }
@@ -195,6 +251,296 @@ type resource PhysicsSystem {
     {
         return JPH_BodyInterface_IsActive(bodyInterface: this.bodies, bodyID: body.raw());
     }
+
+    // ---- characters --------------------------------------------------------------------------------------------------
+
+    // Makes a character of `shape` at `position`, turned by `rotation`, which moves as `objectLayer`: the system's
+    // `Layers` decide what it meets, as they do for a body of that layer. It has no inner body, so nothing in the
+    // simulation sees it. It meets every other character of this system.
+    public unsafe fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, Vec3 position,
+        Quat rotation, uint32 objectLayer)
+    {
+        if (objectLayer >= this.layerCount) { panic(msg: "PhysicsSystem.addCharacter: no such object layer"); }
+        UnsafePtr ch = this.makeCharacter(shape: shape.raw(), settings: settings, position: position, rotation: rotation,
+            innerShape: null, innerLayer: 0);
+        return this.hold(handle: ch, objectLayer: objectLayer);
+    }
+
+    // As `addCharacter`, with an inner body (AGENTS.jolt.md § Decided, 6): a kinematic body of `innerBodyShape`, in
+    // `innerBodyLayer`, which the character moves with itself on each update, so that rays, other bodies and Jolt's
+    // contacts meet it. The character's own moves pass through it. `BodyLimit` when the system holds its `maxBodies`
+    // already, since the inner body is one of them: Jolt would make the character without it.
+    public unsafe fn Result<CharacterId, PhysicsError> addCharacterWithInnerBody(const ref Shape shape,
+        CharacterVirtualSettings settings, Vec3 position, Quat rotation, uint32 objectLayer, const ref Shape innerBodyShape,
+        uint32 innerBodyLayer)
+    {
+        if (objectLayer >= this.layerCount || innerBodyLayer >= this.layerCount) {
+            panic(msg: "PhysicsSystem.addCharacterWithInnerBody: no such object layer");
+        }
+        UnsafePtr ch = this.makeCharacter(shape: shape.raw(), settings: settings, position: position, rotation: rotation,
+            innerShape: cast<UnsafeConstPtr>(innerBodyShape.raw()), innerLayer: innerBodyLayer);
+        if (JPH_CharacterVirtual_GetInnerBodyID(character: cast<UnsafeConstPtr>(ch)) == JPH_INVALID_BODY_ID) {
+            JPH_CharacterBase_Destroy(character: ch);
+            return Result::Err(error: PhysicsError::BodyLimit);
+        }
+        return Result::Ok(value: this.hold(handle: ch, objectLayer: objectLayer));
+    }
+
+    // Removes `character` and frees it, and its inner body. Its id names nothing after.
+    public unsafe fn void removeCharacter(CharacterId character)
+    {
+        isize at = this.slotOf(character: character);
+        Held h = this.characters[at];
+        UnsafePtr ch = cast<UnsafePtr>(h.handle);
+        JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter(characterVsCharacter: this.crowd, character: ch);
+        JPH_CharacterBase_Destroy(character: ch);
+        Held gone = this.characters.remove(index: at);
+    }
+
+    public const fn isize characterCount() { return this.characters.length(); }
+
+    // Moves `character` by its linear velocity for `deltaTime` seconds, colliding as its object layer and sliding along
+    // what it meets: Jolt's `CharacterVirtual::Update`. The system's gravity is not applied to it, only pressed through
+    // its mass onto a body it stands on. Call it before `step`, as Jolt's samples do, so a character standing on a moving
+    // body sees that body's velocity from the same step.
+    public unsafe fn void updateCharacter(CharacterId character, float32 deltaTime)
+    {
+        Held h = this.characters[this.slotOf(character: character)];
+        JPH_CharacterVirtual_Update(character: cast<UnsafePtr>(h.handle), deltaTime: deltaTime, layer: h.layer,
+            system: this.system, bodyFilter: null, shapeFilter: null);
+    }
+
+    // Jolt's `ExtendedUpdate`: on steep ground, or touching ground that does not hold it, it first takes away the part of
+    // the velocity that pushes into a slope too steep to stand on; then `updateCharacter`; then walking up a step in its
+    // way, and sticking to the floor when the ground falls away under it as it walks, each as far as `settings` says.
+    public unsafe fn void extendedUpdateCharacter(CharacterId character, float32 deltaTime, ExtendedUpdateSettings settings)
+    {
+        Held h = this.characters[this.slotOf(character: character)];
+        JPH_ExtendedUpdateSettings s = JPH_ExtendedUpdateSettings.zero();
+        s.stickToFloorStepDown = toJolt(v: settings.stickToFloorStepDown);
+        s.walkStairsStepUp = toJolt(v: settings.walkStairsStepUp);
+        s.walkStairsMinStepForward = settings.walkStairsMinStepForward;
+        s.walkStairsStepForwardTest = settings.walkStairsStepForwardTest;
+        s.walkStairsCosAngleForwardContact = settings.walkStairsCosAngleForwardContact;
+        s.walkStairsStepDownExtra = toJolt(v: settings.walkStairsStepDownExtra);
+        JPH_CharacterVirtual_ExtendedUpdate(character: cast<UnsafePtr>(h.handle), deltaTime: deltaTime,
+            settings: addr(of: s), layer: h.layer, system: this.system, bodyFilter: null, shapeFilter: null);
+    }
+
+    // A character's state. Its position is where its shape is, less `shapeOffset`.
+    public unsafe const fn Vec3 characterPosition(CharacterId character)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_CharacterVirtual_GetPosition(character: this.characterAt(character: character), position: addr(of: v));
+        return fromJolt(v: v);
+    }
+
+    public unsafe fn void setCharacterPosition(CharacterId character, Vec3 position)
+    {
+        JPH_Vec3 v = toJolt(v: position);
+        JPH_CharacterVirtual_SetPosition(character: this.characterAt(character: character), position: addr(of: v));
+    }
+
+    public unsafe const fn Quat characterRotation(CharacterId character)
+    {
+        JPH_Quat q = JPH_Quat.zero();
+        JPH_CharacterVirtual_GetRotation(character: this.characterAt(character: character), rotation: addr(of: q));
+        return Quat.of(x: q.x, y: q.y, z: q.z, w: q.w);
+    }
+
+    public unsafe fn void setCharacterRotation(CharacterId character, Quat rotation)
+    {
+        JPH_Quat q = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
+        JPH_CharacterVirtual_SetRotation(character: this.characterAt(character: character), rotation: addr(of: q));
+    }
+
+    // The velocity it moves by at its next update, as it was set: an update moves the character and leaves its velocity
+    // alone, a wall it walked into or ground it landed on included, so gravity and stopping are the program's to apply.
+    // Only `extendedUpdateCharacter` changes it, on steep ground, taking away what pushes into a slope too steep to stand on.
+    public unsafe const fn Vec3 characterLinearVelocity(CharacterId character)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_CharacterVirtual_GetLinearVelocity(character: this.characterAt(character: character), velocity: addr(of: v));
+        return fromJolt(v: v);
+    }
+
+    public unsafe fn void setCharacterLinearVelocity(CharacterId character, Vec3 velocity)
+    {
+        JPH_Vec3 v = toJolt(v: velocity);
+        JPH_CharacterVirtual_SetLinearVelocity(character: this.characterAt(character: character), velocity: addr(of: v));
+    }
+
+    // What it stands on, as of its last update.
+    public unsafe const fn GroundState characterGroundState(CharacterId character)
+    {
+        JPH_GroundState g = JPH_CharacterBase_GetGroundState(character: this.characterAt(character: character));
+        match (g) {
+            case JPH_GroundState_OnGround:      { return GroundState::OnGround; }
+            case JPH_GroundState_OnSteepGround: { return GroundState::OnSteepGround; }
+            case JPH_GroundState_NotSupported:  { return GroundState::NotSupported; }
+            case JPH_GroundState_InAir:         { return GroundState::InAir; }
+        };
+    }
+
+    public unsafe const fn Vec3 characterGroundPosition(CharacterId character)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_CharacterBase_GetGroundPosition(character: this.characterAt(character: character), position: addr(of: v));
+        return fromJolt(v: v);
+    }
+
+    public unsafe const fn Vec3 characterGroundNormal(CharacterId character)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_CharacterBase_GetGroundNormal(character: this.characterAt(character: character), normal: addr(of: v));
+        return fromJolt(v: v);
+    }
+
+    // The velocity of the ground where it stands, as of its last update.
+    public unsafe const fn Vec3 characterGroundVelocity(CharacterId character)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_CharacterBase_GetGroundVelocity(character: this.characterAt(character: character), velocity: addr(of: v));
+        return fromJolt(v: v);
+    }
+
+    // The body it stands on, or an invalid id when it stands on nothing or on another character.
+    public unsafe const fn BodyId characterGroundBody(CharacterId character)
+    {
+        return BodyId.fromRaw(raw: JPH_CharacterBase_GetGroundBodyId(character: this.characterAt(character: character)));
+    }
+
+    // Its inner body, or an invalid id when it was made without one.
+    public unsafe const fn BodyId characterInnerBody(CharacterId character)
+    {
+        UnsafeConstPtr ch = cast<UnsafeConstPtr>(this.characterAt(character: character));
+        return BodyId.fromRaw(raw: JPH_CharacterVirtual_GetInnerBodyID(character: ch));
+    }
+
+    // What it touched at its last update, in Jolt's order, which does not depend on threads.
+    public unsafe const fn DynamicArray<CharacterContact> characterContacts(CharacterId character)
+    {
+        UnsafePtr ch = this.characterAt(character: character);
+        DynamicArray<CharacterContact> all = DynamicArray.empty();
+        uint32 n = JPH_CharacterVirtual_GetNumActiveContacts(character: ch);
+        for (uint32 i = 0; i < n; i = i + 1) {
+            JPH_CharacterContact c = JPH_CharacterContact.zero();
+            JPH_CharacterVirtual_GetActiveContact(character: ch, index: i, result: addr(of: c));
+            all.add(item: contactOf(c: c));
+        }
+        return all;
+    }
+
+    unsafe fn UnsafePtr makeCharacter(UnsafeConstPtr shape, CharacterVirtualSettings settings, Vec3 position, Quat rotation,
+        UnsafeConstPtr innerShape, uint32 innerLayer)
+    {
+        if (this.nextCharacter == 0xFFFFFFFF) { panic(msg: "PhysicsSystem: every character id has been given out"); }
+        JPH_CharacterBaseSettings b = JPH_CharacterBaseSettings.zero();
+        b.up = toJolt(v: settings.up);
+        b.supportingVolume = JPH_Plane.of(normal: toJolt(v: settings.supportingVolumeNormal),
+            distance: settings.supportingVolumeConstant);
+        b.maxSlopeAngle = settings.maxSlopeAngle;
+        b.enhancedInternalEdgeRemoval = settings.enhancedInternalEdgeRemoval;
+        b.shape = shape;
+        JPH_CharacterVirtualSettings s = JPH_CharacterVirtualSettings.zero();
+        s.ID = this.nextCharacter;
+        s.mass = settings.mass;
+        s.maxStrength = settings.maxStrength;
+        s.shapeOffset = toJolt(v: settings.shapeOffset);
+        s.backFaceMode = joltBackFace(m: settings.backFaceMode);
+        s.predictiveContactDistance = settings.predictiveContactDistance;
+        s.maxCollisionIterations = settings.maxCollisionIterations;
+        s.maxConstraintIterations = settings.maxConstraintIterations;
+        s.minTimeRemaining = settings.minTimeRemaining;
+        s.collisionTolerance = settings.collisionTolerance;
+        s.characterPadding = settings.characterPadding;
+        s.maxNumHits = settings.maxNumHits;
+        s.hitReductionCosMaxAngle = settings.hitReductionCosMaxAngle;
+        s.penetrationRecoverySpeed = settings.penetrationRecoverySpeed;
+        s.innerBodyShape = innerShape;
+        s.innerBodyIDOverride = 0;
+        s.innerBodyLayer = innerLayer;
+        JPH_Vec3 p = toJolt(v: position);
+        JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
+        // The character's user data is its id, which its inner body carries too.
+        return jolt_seam_character_virtual_create(common: addr(of: b), settings: addr(of: s), position: addr(of: p),
+            rotation: addr(of: r), userData: 0, system: this.system);
+    }
+
+    unsafe fn CharacterId hold(UnsafePtr handle, uint32 objectLayer)
+    {
+        JPH_CharacterVirtual_SetCharacterVsCharacterCollision(character: handle, characterVsCharacterCollision: this.crowd);
+        JPH_CharacterVsCharacterCollisionSimple_AddCharacter(characterVsCharacter: this.crowd, character: handle);
+        uint32 id = this.nextCharacter;
+        this.characters.add(item: Held.of(handle: cast<usize>(handle), id: id, layer: objectLayer));
+        this.nextCharacter = id + 1;
+        return CharacterId.fromRaw(raw: id);
+    }
+
+    // Where `character` is held. Its ids rise in the order the characters were held, so a binary search finds it. An id
+    // this system never gave, or one removed, is a program's mistake, as an index out of range is.
+    const fn isize slotOf(CharacterId character)
+    {
+        uint32 want = character.raw();
+        isize low = 0;
+        isize high = this.characters.length();
+        while (low < high) {
+            isize mid = low + (high - low) / 2;
+            Held h = this.characters[mid];
+            if (h.id < want) { low = mid + 1; } else { high = mid; }
+        }
+        if (low < this.characters.length()) {
+            Held found = this.characters[low];
+            if (found.id == want) { return low; }
+        }
+        panic(msg: "PhysicsSystem: no such character, removed or never this system's");
+    }
+
+    unsafe const fn UnsafePtr characterAt(CharacterId character)
+    {
+        Held h = this.characters[this.slotOf(character: character)];
+        return cast<UnsafePtr>(h.handle);
+    }
+}
+
+// One character the system holds: Jolt's object, the id the system gave it, and the object layer it moves as.
+type value Held {
+    public usize handle;    // JPH_CharacterVirtual*, one reference
+    public uint32 id;
+    public uint32 layer;
+
+    public ctor of(usize handle, uint32 id, uint32 layer) { this.handle = handle; this.id = id; this.layer = layer; }
+}
+
+fn JPH_Vec3 toJolt(Vec3 v) { return JPH_Vec3.of(x: v.x, y: v.y, z: v.z); }
+
+fn Vec3 fromJolt(JPH_Vec3 v) { return Vec3.of(x: v.x, y: v.y, z: v.z); }
+
+fn JPH_BackFaceMode joltBackFace(BackFaceMode m)
+{
+    match (m) {
+        case IgnoreBackFaces:      { return JPH_BackFaceMode::JPH_BackFaceMode_IgnoreBackFaces; }
+        case CollideWithBackFaces: { return JPH_BackFaceMode::JPH_BackFaceMode_CollideWithBackFaces; }
+    };
+}
+
+fn MotionType motionOf(JPH_MotionType m)
+{
+    match (m) {
+        case JPH_MotionType_Static:    { return MotionType::Static; }
+        case JPH_MotionType_Kinematic: { return MotionType::Kinematic; }
+        case JPH_MotionType_Dynamic:   { return MotionType::Dynamic; }
+    };
+}
+
+fn CharacterContact contactOf(JPH_CharacterContact c)
+{
+    return CharacterContact.of(body: BodyId.fromRaw(raw: c.bodyB), character: CharacterId.fromRaw(raw: c.characterIDB),
+        position: fromJolt(v: c.position), linearVelocity: fromJolt(v: c.linearVelocity),
+        contactNormal: fromJolt(v: c.contactNormal), surfaceNormal: fromJolt(v: c.surfaceNormal), distance: c.distance,
+        fraction: c.fraction, motionType: motionOf(m: c.motionTypeB), isSensor: c.isSensorB,
+        hadCollision: c.hadCollision, wasDiscarded: c.wasDiscarded, canPushCharacter: c.canPushCharacter,
+        isBackFacing: c.isBackFacingContact);
 }
 
 fn JPH_MotionType joltMotion(MotionType m)

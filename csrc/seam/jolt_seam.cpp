@@ -5,12 +5,15 @@
 //    fails here, naming it, rather than building a Jolt that steps differently. Its static_asserts pin what
 //    jolt::native and `StepReport` assume of joltc's types and values.
 // 2. WHAT JOLTC LACKS (§ Decided, 2), each reported upstream: the job system's concurrency, and Jolt's ceilings on a
-//    system's capacities.
+//    system's capacities; Jolt's own defaults for a character and its extended update, which joltc's
+//    JPH_CharacterVirtualSettings_Init reads only by making an EmptyShape it never frees; and a character made from its
+//    settings in two halves, since kama cannot name their `base` member, `base` being a kama keyword.
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/JobSystem.h>
 #include <Jolt/Physics/EPhysicsUpdateError.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 #include "jolt_seam.h"
 
 #ifndef JPH_CROSS_PLATFORM_DETERMINISTIC
@@ -61,3 +64,62 @@ extern "C" int jolt_seam_concurrency(const JPH_JobSystem* jobSystem)
 extern "C" uint32_t jolt_seam_max_bodies(void) { return JPH::PhysicsSystem::cMaxBodiesLimit; }
 extern "C" uint32_t jolt_seam_max_body_pairs(void) { return JPH::PhysicsSystem::cMaxBodyPairsLimit; }
 extern "C" uint32_t jolt_seam_max_contact_constraints(void) { return JPH::PhysicsSystem::cMaxContactConstraintsLimit; }
+
+static JPH_Vec3 jolt_seam_vec3(JPH::Vec3Arg v) { return JPH_Vec3 { v.GetX(), v.GetY(), v.GetZ() }; }
+
+extern "C" void jolt_seam_character_virtual_defaults(JPH_CharacterBaseSettings* base, JPH_CharacterVirtualSettings* settings)
+{
+	// Made only to be read. Its constructor draws a number from Jolt's process-wide character counter, which nothing in
+	// the package reads: a system numbers its own characters.
+	const JPH::CharacterVirtualSettings jolt;
+	*base = JPH_CharacterBaseSettings {};
+	base->up = jolt_seam_vec3(jolt.mUp);
+	base->supportingVolume.normal = jolt_seam_vec3(jolt.mSupportingVolume.GetNormal());
+	base->supportingVolume.distance = jolt.mSupportingVolume.GetConstant();
+	base->maxSlopeAngle = jolt.mMaxSlopeAngle;
+	base->enhancedInternalEdgeRemoval = jolt.mEnhancedInternalEdgeRemoval;
+	base->shape = nullptr;
+	*settings = JPH_CharacterVirtualSettings {};
+	settings->ID = 0;
+	settings->mass = jolt.mMass;
+	settings->maxStrength = jolt.mMaxStrength;
+	settings->shapeOffset = jolt_seam_vec3(jolt.mShapeOffset);
+	settings->backFaceMode = static_cast<JPH_BackFaceMode>(jolt.mBackFaceMode);
+	settings->predictiveContactDistance = jolt.mPredictiveContactDistance;
+	settings->maxCollisionIterations = jolt.mMaxCollisionIterations;
+	settings->maxConstraintIterations = jolt.mMaxConstraintIterations;
+	settings->minTimeRemaining = jolt.mMinTimeRemaining;
+	settings->collisionTolerance = jolt.mCollisionTolerance;
+	settings->characterPadding = jolt.mCharacterPadding;
+	settings->maxNumHits = jolt.mMaxNumHits;
+	settings->hitReductionCosMaxAngle = jolt.mHitReductionCosMaxAngle;
+	settings->penetrationRecoverySpeed = jolt.mPenetrationRecoverySpeed;
+	settings->innerBodyShape = nullptr;
+	settings->innerBodyIDOverride = 0;
+	settings->innerBodyLayer = jolt.mInnerBodyLayer;
+}
+
+// The values kama reads back as its own enum's, by name.
+static_assert(JPH_BackFaceMode_IgnoreBackFaces == int(JPH::EBackFaceMode::IgnoreBackFaces)
+              && JPH_BackFaceMode_CollideWithBackFaces == int(JPH::EBackFaceMode::CollideWithBackFaces),
+              "joltc's back-face modes are Jolt's");
+
+extern "C" JPH_CharacterVirtual* jolt_seam_character_virtual_create(const JPH_CharacterBaseSettings* base,
+	const JPH_CharacterVirtualSettings* settings, const JPH_RVec3* position, const JPH_Quat* rotation, uint64_t userData,
+	JPH_PhysicsSystem* system)
+{
+	JPH_CharacterVirtualSettings whole = *settings;
+	whole.base = *base;
+	return JPH_CharacterVirtual_Create(&whole, position, rotation, userData, system);
+}
+
+extern "C" void jolt_seam_extended_update_defaults(JPH_ExtendedUpdateSettings* settings)
+{
+	const JPH::CharacterVirtual::ExtendedUpdateSettings jolt;
+	settings->stickToFloorStepDown = jolt_seam_vec3(jolt.mStickToFloorStepDown);
+	settings->walkStairsStepUp = jolt_seam_vec3(jolt.mWalkStairsStepUp);
+	settings->walkStairsMinStepForward = jolt.mWalkStairsMinStepForward;
+	settings->walkStairsStepForwardTest = jolt.mWalkStairsStepForwardTest;
+	settings->walkStairsCosAngleForwardContact = jolt.mWalkStairsCosAngleForwardContact;
+	settings->walkStairsStepDownExtra = jolt_seam_vec3(jolt.mWalkStairsStepDownExtra);
+}
