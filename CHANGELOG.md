@@ -29,3 +29,5 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Notes
 
 - Seeded on kama 0.9.1068 (2026-12-05), kyoten's pin.
+- macOS arm64 held (2026-12-06): every leg green on the Mac on kyoten's pin 0.9.1073, the scene's hash equal to the one
+  recorded on Windows, and Jolt's contact-constraint ceiling the same as x86-64's.

@@ -15,7 +15,7 @@ fn bool refusedSettings(const ref PhysicsSettings settings) {
 }
 
 // Jolt's ceiling on contact constraints: 2^32 - 1 over the size of its largest contact constraint
-// (ContactConstraintManager::cMaxConstraintSize), 480 bytes on x86-64 and 472 on wasm32. Its ceiling on body pairs,
+// (ContactConstraintManager::cMaxConstraintSize), 480 bytes on x86-64 and arm64, and 472 on wasm32. Its ceiling on body pairs,
 // 2^32 - 1 over a body pair's 40 bytes, is 107,374,182 on both.
 @compileFor(!ARCH_WASM32)
 fn uint32 contactCeiling() { return 8947848; }

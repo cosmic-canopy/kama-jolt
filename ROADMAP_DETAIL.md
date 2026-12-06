@@ -27,6 +27,6 @@ level's question, measured on A2's level.
 
 **Needs:**
 - kama's ruling on whether `@kama/jolt` is first-party, relayed by the owner;
-- `tests/` green on every target the package claims: Windows natively and on wasm, and macOS on arm64 (JOLT-8), with
-  Linux when a machine runs it;
+- `tests/` green on every target the package claims: Windows natively and on wasm, and macOS on arm64 (green since
+  2026-12-06), with Linux when a machine runs it;
 - the README and the description written for the registry, its `debug.optimize` advice included.

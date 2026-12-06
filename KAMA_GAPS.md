@@ -12,6 +12,8 @@ Ids are `KJOLT-<n>` and are permanent. **Next id: KJOLT-2**
 ### KJOLT-1: a `csources` entry's folder is on the include path of every file in the program
 
 **Found** 2026-12-05, building Jolt from its sources. **Reproduced** on kama 0.9.1068+g41baf742, Windows, UCRT64.
+**Reproduced again** on 2026-12-06 on macOS arm64 (APFS, which ignores case), on 0.9.1068 and on 0.9.1073+g07679969,
+the same program failing the same way.
 
 kama puts each `csources` entry's own folder on the include path (`-I`) of every C, C++ and Objective-C file it
 compiles: the program's own generated C, every other entry, and every other package's. It does so on purpose, so that

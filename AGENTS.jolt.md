@@ -29,9 +29,20 @@ changed values; the other five shown equivalent or out of a test's reach (below)
 caught, the rest shown equivalent (below). Next: the level's shapes, and what kyoten's player needs
 ([ROADMAP.md](ROADMAP.md)).
 
-**The gate is `tools/test.sh`.** Run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and node) with
-`KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then falls back
-to `../kama`'s own build. Its first step names the compiler it runs. The vendored tree is committed, so the gate needs
+**Held on macOS arm64 since 2026-12-06** (JOLT-8, on the Mac Mini, Apple M4, emsdk 7.0.0), NEON's leg of the decided
+configuration: the gate green, 163 cases natively and 162 on wasm, each debug and release, and the 15 misuses each
+ended by its panic, on kyoten's pin 0.9.1073; the seeding's scene was green there on 0.9.1068 too (73 and 72).
+- **The scene hashes to `SCENE_HASH`,** 7629672648007984468, the one recorded on Windows, on every leg and at 1, 4 and
+  the default worker threads, with its two characters and its casts: Jolt's cross-platform determinism holds between
+  x86-64's AVX2 and arm64's NEON.
+- **Jolt's ceiling on contact constraints is x86-64's,** 8,947,848: its largest contact constraint is 480 bytes on
+  arm64 too, so the tests' `!ARCH_WASM32` branch holds it.
+- **Both cases are live on this leg:** each, mutated by one, went red there, and was restored from git.
+
+**The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
+node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
+falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,
+On macOS). Its first step names the compiler it runs. The vendored tree is committed, so the gate needs
 no network; `tools/vendor-jolt.sh` is run only to move a pin.
 - **Each leg also runs the package's panics,** one to a run, since a panic ends a program: the tests program, given
   `misuses`, lists each misuse and the message its panic prints, and given `misuse <name>`, makes that one call

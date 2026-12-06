@@ -33,7 +33,6 @@ Jolt's `CharacterVirtual`, a ray and a swept shape, a step, and the determinism 
 | JOLT-5 | **Constraints**: fixed, hinge, slider, distance, point, cone and six degrees of freedom | [decided, 1](AGENTS.jolt.md#decided) |
 | JOLT-6 | **A program's own job system** through joltc's callbacks, in place of Jolt's thread pool | [decided, 4](AGENTS.jolt.md#decided) |
 | JOLT-7 | **Threads on the web**, with a threaded web build | [decided, 4](AGENTS.jolt.md#decided) |
-| JOLT-8 | **The hash on arm64**, natively on the Mac Mini, NEON's leg of the decided configuration | [decided, 5](AGENTS.jolt.md#decided) |
 | JOLT-12 | **Every hit, and overlaps**: all a ray or a swept shape meets, sorted by fraction then body, and the bodies a point or a shape is in | [settled](AGENTS.jolt.md#settled-while-building-under-the-decisions-above) |
 | JOLT-11 | **Characters meeting in a crowd** through a hierarchical checker, in place of Jolt's brute-force simple one, whose cost grows with the square of their number | [settled](AGENTS.jolt.md#settled-while-building-under-the-decisions-above) |
 
