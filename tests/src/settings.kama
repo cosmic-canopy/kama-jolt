@@ -1,0 +1,106 @@
+// A system's settings: what `PhysicsSystem.create` makes as asked, and what it refuses because Jolt would make a system
+// other than the one asked for.
+
+import { jolt::PhysicsSystem, jolt::PhysicsSettings, jolt::PhysicsError, jolt::Layers, Run };
+
+export { settingsCases };
+
+fn bool refusedSettings(const ref PhysicsSettings settings) {
+    Layers layers = Layers.movingAndStatic();
+    Result<PhysicsSystem, PhysicsError> r = PhysicsSystem.create(settings: settings, layers: layers);
+    match (give r) {
+        case Ok(value: s): { return false; }
+        case Err(error: e): { return e == PhysicsError::SettingsRefused; }
+    };
+}
+
+// Jolt's ceiling on contact constraints: 2^32 - 1 over the size of its largest contact constraint
+// (ContactConstraintManager::cMaxConstraintSize), 480 bytes on x86-64 and 472 on wasm32. Its ceiling on body pairs,
+// 2^32 - 1 over a body pair's 40 bytes, is 107,374,182 on both.
+@compileFor(!ARCH_WASM32)
+fn uint32 contactCeiling() { return 8947848; }
+
+@compileFor(ARCH_WASM32)
+fn uint32 contactCeiling() { return 9099506; }
+
+fn void settingsCases(ref Run run) {
+    PhysicsSettings defaults = PhysicsSettings.defaults();
+    run.check(name: "settings: the defaults make a system", ok: defaults.valid() && !refusedSettings(settings: defaults),
+        why: "they were refused");
+
+    // joltc would read a capacity of 0 as its own default, so each is refused rather than made.
+    PhysicsSettings noBodies = PhysicsSettings.defaults();
+    noBodies.maxBodies = 0;
+    run.check(name: "settings: room for no body is refused as SettingsRefused", ok: refusedSettings(settings: noBodies),
+        why: "a system was made");
+    PhysicsSettings noPairs = PhysicsSettings.defaults();
+    noPairs.maxBodyPairs = 0;
+    run.check(name: "settings: room for no body pair is refused as SettingsRefused", ok: refusedSettings(settings: noPairs),
+        why: "a system was made");
+    PhysicsSettings noContacts = PhysicsSettings.defaults();
+    noContacts.maxContactConstraints = 0;
+    run.check(name: "settings: room for no contact constraint is refused as SettingsRefused",
+        ok: refusedSettings(settings: noContacts), why: "a system was made");
+    PhysicsSettings negative = PhysicsSettings.defaults();
+    negative.threads = -1;
+    run.check(name: "settings: a negative thread count is refused as SettingsRefused", ok: refusedSettings(settings: negative),
+        why: "a system was made");
+
+    // The floors: one body; four body pairs and four contact constraints, below which Jolt raises them to four.
+    PhysicsSettings oneBody = PhysicsSettings.defaults();
+    oneBody.maxBodies = 1;
+    run.check(name: "settings: room for one body is valid", ok: oneBody.valid(), why: "it is not");
+    PhysicsSettings fourPairs = PhysicsSettings.defaults();
+    fourPairs.maxBodyPairs = 4;
+    PhysicsSettings threePairs = PhysicsSettings.defaults();
+    threePairs.maxBodyPairs = 3;
+    run.check(name: "settings: room for four body pairs is valid, and for three is not, Jolt making four of it",
+        ok: fourPairs.valid() && !threePairs.valid(), why: "it was read otherwise");
+    PhysicsSettings fourContacts = PhysicsSettings.defaults();
+    fourContacts.maxContactConstraints = 4;
+    PhysicsSettings threeContacts = PhysicsSettings.defaults();
+    threeContacts.maxContactConstraints = 3;
+    run.check(name: "settings: room for four contact constraints is valid, and for three is not, Jolt making four of it",
+        ok: fourContacts.valid() && !threeContacts.valid(), why: "it was read otherwise");
+    PhysicsSettings noWorkers = PhysicsSettings.defaults();
+    noWorkers.threads = 0;
+    run.check(name: "settings: no worker thread asked for, Jolt's own count, is valid", ok: noWorkers.valid(), why: "it is not");
+
+    // The ceilings: Jolt's own, each valid and one above it not, since Jolt would lower it.
+    uint32 bodies = PhysicsSettings::bodyLimit();
+    uint32 pairs = PhysicsSettings::bodyPairLimit();
+    uint32 contacts = PhysicsSettings::contactConstraintLimit();
+    run.check(name: "settings: Jolt's ceiling on bodies is 2^23, its body index's", ok: bodies == 8388608,
+        why: "it is ${bodies}");
+    uint32 contactsHere = contactCeiling();
+    run.check(name: "settings: Jolt's ceilings on body pairs and contact constraints are its own, on this target",
+        ok: pairs == 107374182 && contacts == contactsHere, why: "they are ${pairs} and ${contacts}");
+    PhysicsSettings atBodies = PhysicsSettings.defaults();
+    atBodies.maxBodies = bodies;
+    PhysicsSettings overBodies = PhysicsSettings.defaults();
+    overBodies.maxBodies = bodies + 1;
+    run.check(name: "settings: room for Jolt's ceiling of bodies is valid, and one more is not",
+        ok: atBodies.valid() && !overBodies.valid(), why: "it was read otherwise");
+    PhysicsSettings atPairs = PhysicsSettings.defaults();
+    atPairs.maxBodyPairs = pairs;
+    PhysicsSettings overPairs = PhysicsSettings.defaults();
+    overPairs.maxBodyPairs = pairs + 1;
+    run.check(name: "settings: room for Jolt's ceiling of body pairs is valid, and one more is not",
+        ok: atPairs.valid() && !overPairs.valid(), why: "it was read otherwise");
+    PhysicsSettings atContacts = PhysicsSettings.defaults();
+    atContacts.maxContactConstraints = contacts;
+    PhysicsSettings overContacts = PhysicsSettings.defaults();
+    overContacts.maxContactConstraints = contacts + 1;
+    run.check(name: "settings: room for Jolt's ceiling of contact constraints is valid, and one more is not",
+        ok: atContacts.valid() && !overContacts.valid(), why: "it was read otherwise");
+    run.check(name: "settings: room for one body more than Jolt's ceiling is refused as SettingsRefused",
+        ok: refusedSettings(settings: overBodies), why: "a system was made");
+
+    string settingsSays = PhysicsError::SettingsRefused.message();
+    string shapeSays = PhysicsError::ShapeFailed.message();
+    string fullSays = PhysicsError::BodyLimit.message();
+    run.check(name: "settings: each refusal says what it is, in words of its own",
+        ok: settingsSays.length() > 0 && shapeSays.length() > 0 && fullSays.length() > 0 && settingsSays != shapeSays
+            && settingsSays != fullSays && shapeSays != fullSays,
+        why: "two say the same, or one says nothing");
+}

@@ -1,0 +1,50 @@
+// jolt::Shape — a collision shape. Jolt counts a shape's references: a `Shape` holds one, and each body made from it
+// holds its own, so a shape may be dropped as soon as its bodies are made, and one shape may serve any number of bodies.
+// A shape may be made before any system, so each constructor starts Jolt (joltc's JPH_Init does nothing the second
+// time): without its allocator, Jolt's first `new` crashes.
+
+import {
+    std::math::Vec3,
+    PhysicsError,
+    PhysicsSystem,
+    jolt::native::JPH_Vec3,
+    jolt::native::JPH_Init,
+    jolt::native::JPH_BoxShape_Create,
+    jolt::native::JPH_SphereShape_Create,
+    jolt::native::JPH_Shape_Destroy,
+};
+
+export { Shape };
+
+// Jolt's default convex radius (JPH_DEFAULT_CONVEX_RADIUS): the rounding a box keeps for its collision tests, so a box's
+// half extent must be above it on every axis.
+comptime float32 CONVEX_RADIUS = 0.05;
+
+type resource Shape {
+    UnsafePtr handle;   // JPH_Shape*, one reference
+
+    friend PhysicsSystem::addBody[raw];
+
+    // A box of half extent `halfExtent` about its centre, each half above 0.05 m, Jolt's convex radius.
+    public unsafe ctor Result<Shape, PhysicsError> box(Vec3 halfExtent)
+    {
+        bool started = JPH_Init();
+        if (!(halfExtent.x > CONVEX_RADIUS && halfExtent.y > CONVEX_RADIUS && halfExtent.z > CONVEX_RADIUS)) {
+            return Result::Err(error: PhysicsError::ShapeFailed);
+        }
+        JPH_Vec3 h = JPH_Vec3.of(x: halfExtent.x, y: halfExtent.y, z: halfExtent.z);
+        this.handle = JPH_BoxShape_Create(halfExtent: addr(of: h), convexRadius: CONVEX_RADIUS);
+    }
+
+    // A sphere of radius `radius` about its centre, above 0.
+    public unsafe ctor Result<Shape, PhysicsError> sphere(float32 radius)
+    {
+        bool started = JPH_Init();
+        if (!(radius > 0.0)) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        this.handle = JPH_SphereShape_Create(radius: radius);
+    }
+
+    unsafe ~Shape() { JPH_Shape_Destroy(shape: this.handle); }
+
+    unsafe const fn UnsafePtr raw() { return this.handle; }
+}

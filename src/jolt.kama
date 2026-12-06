@@ -1,0 +1,128 @@
+// @kama/jolt — Jolt Physics for every kama target. This file holds the value types of the public surface: the error,
+// a body's handle, its motion type, the settings a caller fills in and a step's report. `PhysicsSystem` (system.kama)
+// owns every Jolt object and hands out `BodyId`s; `Shape` (shape.kama) and `Layers` (layers.kama) are what a body and a
+// system are made from.
+//
+// Names follow Jolt's own (`PhysicsSystem`, `BodyCreationSettings`, `MotionType`, object and broad-phase layers), so
+// Jolt's documentation reads across. Units are Jolt's: metres, seconds, kilograms, radians; +Y is up.
+
+import {
+    std::math::Vec3,
+    std::math::Quat,
+    jolt::native::jolt_seam_max_bodies,
+    jolt::native::jolt_seam_max_body_pairs,
+    jolt::native::jolt_seam_max_contact_constraints,
+};
+
+export { PhysicsError, BodyId, MotionType, BodyCreationSettings, PhysicsSettings, StepReport };
+
+// What the package refuses. More kinds may come, as Jolt's own refusals are bound, so a program's `match` keeps a
+// `case _:`.
+@nonExhaustive
+type enum PhysicsError implements Error {
+    SettingsRefused, ShapeFailed, BodyLimit;
+
+    public const fn string message()
+    {
+        match (this) {
+            case SettingsRefused: { return "a physics system cannot be made as these settings ask (PhysicsSettings.valid)"; }
+            case ShapeFailed:     { return "the shape was refused: a size not above its convex radius, or not finite"; }
+            case BodyLimit:       { return "the physics system holds its maxBodies already"; }
+        };
+    }
+}
+
+// A body, by Jolt's BodyID: its index and a sequence number, so a stale id never names a newer body in the same slot.
+// Plain data: it can go in a snapshot or a message as `raw()`.
+type value BodyId implements Equatable<This> {
+    uint32 id;
+
+    public ctor fromRaw(uint32 raw) { this.id = raw; }
+    public ctor invalid() { this.id = 0xFFFFFFFF; }
+
+    public const fn uint32 raw() { return this.id; }
+    public const fn bool isValid() { return this.id != 0xFFFFFFFF; }
+    public const fn bool equals(const ref BodyId other) { return this.id == other.id; }
+}
+
+// Jolt's three motion types: a static body never moves, a kinematic one moves only as it is told, and a dynamic one is
+// moved by the simulation.
+type enum MotionType { Static, Kinematic, Dynamic }
+
+// What a body is made with, beside its shape: Jolt's `BodyCreationSettings`, as much of it as the package sets.
+type value BodyCreationSettings {
+    public Vec3 position;
+    public Quat rotation;
+    public MotionType motionType;
+    public uint32 objectLayer;
+    public float32 friction;      // Jolt's default, 0.2
+    public float32 restitution;   // Jolt's default, 0: no bounce
+
+    public ctor of(Vec3 position, Quat rotation, MotionType motionType, uint32 objectLayer)
+    {
+        this.position = position;
+        this.rotation = rotation;
+        this.motionType = motionType;
+        this.objectLayer = objectLayer;
+        this.friction = 0.2;
+        this.restitution = 0.0;
+    }
+}
+
+// What a physics system is made with. The capacities are joltc's defaults; `threads` is the count of worker threads
+// natively, 0 for Jolt's own (one per core, less one), and the web runs every job on the calling thread.
+//
+// Jolt makes a system as asked only within its own bounds: joltc reads a capacity of 0 as its default, Jolt raises body
+// pairs and contact constraints below 4 to 4 (its hash maps need four buckets: ContactConstraintManager::Init and
+// ManifoldCache::Init) and lowers each capacity above its ceiling to the ceiling. So `PhysicsSystem.create` refuses
+// settings outside them, as `SettingsRefused`, rather than make a system other than the one asked for.
+type value PhysicsSettings {
+    public uint32 maxBodies;
+    public uint32 maxBodyPairs;
+    public uint32 maxContactConstraints;
+    public Vec3 gravity;
+    public int32 threads;
+
+    public ctor defaults()
+    {
+        this.maxBodies = 10240;
+        this.maxBodyPairs = 65536;
+        this.maxContactConstraints = 10240;
+        this.gravity = Vec3.of(x: 0.0, y: -9.81, z: 0.0);
+        this.threads = 0;
+    }
+
+    // Whether `PhysicsSystem.create` makes a system as these settings ask: bodies from 1, body pairs and contact
+    // constraints from 4, each to Jolt's ceiling, and threads not negative.
+    public unsafe const fn bool valid()
+    {
+        return this.maxBodies >= 1 && this.maxBodies <= jolt_seam_max_bodies()
+            && this.maxBodyPairs >= 4 && this.maxBodyPairs <= jolt_seam_max_body_pairs()
+            && this.maxContactConstraints >= 4 && this.maxContactConstraints <= jolt_seam_max_contact_constraints()
+            && this.threads >= 0;
+    }
+
+    // Jolt's ceilings on each capacity (PhysicsSystem::cMaxBodiesLimit and the rest). The body pairs' and the contact
+    // constraints' follow the size of Jolt's own structures, so they differ by platform. Each costs far more memory
+    // than a program wants; Jolt advises much less.
+    public unsafe static fn uint32 bodyLimit() { return jolt_seam_max_bodies(); }
+    public unsafe static fn uint32 bodyPairLimit() { return jolt_seam_max_body_pairs(); }
+    public unsafe static fn uint32 contactConstraintLimit() { return jolt_seam_max_contact_constraints(); }
+}
+
+// What a step reports: a full cache means the step ran but dropped contacts, so a capacity in `PhysicsSettings` is too
+// small for the scene.
+type value StepReport {
+    public bool manifoldCacheFull;
+    public bool bodyPairCacheFull;
+    public bool contactConstraintsFull;
+
+    public ctor of(int32 errors)
+    {
+        this.manifoldCacheFull = (errors & 1) != 0;
+        this.bodyPairCacheFull = (errors & 2) != 0;
+        this.contactConstraintsFull = (errors & 4) != 0;
+    }
+
+    public const fn bool complete() { return !this.manifoldCacheFull && !this.bodyPairCacheFull && !this.contactConstraintsFull; }
+}

@@ -1,0 +1,160 @@
+// Bodies: made, read back, moved by gravity, brought to rest on a floor, and removed.
+
+import {
+    std::math::Vec3,
+    std::math::Quat,
+    jolt::PhysicsSystem,
+    jolt::PhysicsSettings,
+    jolt::PhysicsError,
+    jolt::Layers,
+    jolt::Shape,
+    jolt::BodyId,
+    jolt::BodyCreationSettings,
+    jolt::MotionType,
+    jolt::StepReport,
+    Run,
+    makeSystem,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+    near,
+};
+
+export { bodyCases };
+
+comptime float32 STEP = 1.0 / 60.0;
+
+fn void steps(ref PhysicsSystem system, int32 n) {
+    for (int32 i = 0; i < n; i = i + 1) { StepReport r = system.step(deltaTime: STEP, collisionSteps: 1); }
+}
+
+// Whether adding a body was refused as the system being full.
+fn bool refusedFull(Result<BodyId, PhysicsError> r) {
+    match (r) {
+        case Ok(value: b): { return false; }
+        case Err(error: e): { return e == PhysicsError::BodyLimit; }
+    };
+}
+
+fn void bodyCases(ref Run run) {
+    Layers layers = Layers.movingAndStatic();
+
+    {
+        PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+        uint32 none = system.bodyCount();
+        run.check(name: "body: a new system holds no body", ok: none == 0, why: "it holds ${none}");
+
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        Quat turned = Quat.fromAxisAngle(axis: Vec3.unitY(), rad: 0.5);
+        BodyCreationSettings s = BodyCreationSettings.of(position: Vec3.of(x: 1.5, y: 2.25, z: -3.0), rotation: turned,
+            motionType: MotionType::Dynamic, objectLayer: 1);
+        BodyId a = addBody(system: ref system, shape: ball, settings: s);
+        BodyId b = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 9.0, y: 0.0, z: 0.0), layer: 1));
+        uint32 two = system.bodyCount();
+        run.check(name: "body: two bodies added are two in the system, from one shape", ok: two == 2, why: "it holds ${two}");
+        run.check(name: "body: two bodies have two ids", ok: !a.equals(other: b), why: "both are the same id");
+
+        Vec3 p = system.position(body: a);
+        run.check(name: "body: a body's position reads back as it was made, exactly",
+            ok: p.x == 1.5 && p.y == 2.25 && p.z == -3.0, why: "it reads (${p.x}, ${p.y}, ${p.z})");
+        Quat q = system.rotation(body: a);
+        run.check(name: "body: a body's rotation reads back as it was made",
+            ok: near(a: q.x, b: turned.x, within: 0.000001) && near(a: q.y, b: turned.y, within: 0.000001)
+                && near(a: q.z, b: turned.z, within: 0.000001) && near(a: q.w, b: turned.w, within: 0.000001),
+            why: "it reads (${q.x}, ${q.y}, ${q.z}, ${q.w})");
+        Vec3 v = system.linearVelocity(body: a);
+        Vec3 w = system.angularVelocity(body: a);
+        run.check(name: "body: a body made still has no velocity",
+            ok: v.x == 0.0 && v.y == 0.0 && v.z == 0.0 && w.x == 0.0 && w.y == 0.0 && w.z == 0.0, why: "it moves");
+        run.check(name: "body: a dynamic body is active when added", ok: system.isActive(body: a), why: "it is not");
+
+        system.removeBody(body: a);
+        uint32 one = system.bodyCount();
+        run.check(name: "body: a body removed leaves the system", ok: one == 1, why: "it holds ${one}");
+        BodyId c = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.zero(), layer: 1));
+        run.check(name: "body: a body added after a removal never takes the removed body's id",
+            ok: !c.equals(other: a) && !c.equals(other: b), why: "its id is an old one");
+    }
+
+    {
+        PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+        Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 10.0, y: 0.5, z: 10.0)));
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+        BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 5.0, z: 0.0), layer: 1));
+        run.check(name: "body: a static body is never active", ok: !system.isActive(body: floor), why: "it is");
+
+        steps(system: ref system, n: 30);
+        Vec3 falling = system.position(body: sphere);
+        Vec3 fallingV = system.linearVelocity(body: sphere);
+        run.check(name: "body: a dynamic sphere above a floor falls, half a second on",
+            ok: falling.y < 4.0 && fallingV.y < -4.0, why: "it is at ${falling.y}, moving at ${fallingV.y}");
+
+        StepReport report = system.step(deltaTime: STEP, collisionSteps: 1);
+        run.check(name: "body: a step of a small scene reports nothing dropped", ok: report.complete(), why: "a cache was full");
+
+        steps(system: ref system, n: 299);
+        Vec3 rest = system.position(body: sphere);
+        Vec3 restV = system.linearVelocity(body: sphere);
+        // Jolt lets a resting contact sink by up to its penetration slop, 0.02 m (PhysicsSettings.h, mPenetrationSlop).
+        run.check(name: "body: the sphere comes to rest on the floor, its centre its radius above it, less Jolt's 0.02 m slop",
+            ok: rest.y >= 0.479 && rest.y <= 0.5 && near(a: rest.x, b: 0.0, within: 0.001) && near(a: rest.z, b: 0.0, within: 0.001),
+            why: "it is at (${rest.x}, ${rest.y}, ${rest.z})");
+        run.check(name: "body: the sphere at rest has stopped",
+            ok: near(a: restV.x, b: 0.0, within: 0.01) && near(a: restV.y, b: 0.0, within: 0.01) && near(a: restV.z, b: 0.0, within: 0.01),
+            why: "it moves at (${restV.x}, ${restV.y}, ${restV.z})");
+        run.check(name: "body: the sphere at rest sleeps", ok: !system.isActive(body: sphere), why: "it is still active");
+        Vec3 floorAt = system.position(body: floor);
+        run.check(name: "body: the floor has not moved",
+            ok: floorAt.x == 0.0 && floorAt.y == -0.5 && floorAt.z == 0.0, why: "it is at (${floorAt.x}, ${floorAt.y}, ${floorAt.z})");
+    }
+
+    {
+        PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 100.0, z: 0.0), layer: 1));
+        steps(system: ref system, n: 60);
+        Vec3 v = system.linearVelocity(body: sphere);
+        run.check(name: "body: a second of free fall under the default gravity reaches nearly 9.81 m/s, less Jolt's damping",
+            ok: v.y < -9.3 && v.y > -9.81 && v.x == 0.0 && v.z == 0.0, why: "it moves at (${v.x}, ${v.y}, ${v.z})");
+    }
+
+    {
+        PhysicsSettings sideways = PhysicsSettings.defaults();
+        sideways.gravity = Vec3.of(x: 2.0, y: 0.0, z: 0.0);
+        PhysicsSystem system = makeSystem(settings: sideways, layers: layers);
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.zero(), layer: 1));
+        steps(system: ref system, n: 60);
+        Vec3 v = system.linearVelocity(body: sphere);
+        run.check(name: "body: the settings' gravity is the system's, a sideways one moving a body sideways alone",
+            ok: v.x > 1.85 && v.x <= 2.0 && v.y == 0.0 && v.z == 0.0, why: "it moves at (${v.x}, ${v.y}, ${v.z})");
+    }
+
+    {
+        PhysicsSettings two = PhysicsSettings.defaults();
+        two.maxBodies = 2;
+        PhysicsSystem system = makeSystem(settings: two, layers: layers);
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        BodyId first = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.zero(), layer: 1));
+        BodyId second = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 2.0, y: 0.0, z: 0.0), layer: 1));
+        bool full = refusedFull(r: system.addBody(shape: ball, settings: dynamicAt(position: Vec3.of(x: 4.0, y: 0.0, z: 0.0), layer: 1)));
+        uint32 held = system.bodyCount();
+        run.check(name: "body: a system made for two bodies refuses a third as BodyLimit, holding two",
+            ok: full && held == 2, why: "refused as full: ${full}; it holds ${held}");
+    }
+
+    {
+        PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+        Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+        BodyCreationSettings k = BodyCreationSettings.of(position: Vec3.of(x: 0.0, y: 3.0, z: 0.0), rotation: Quat.identity(),
+            motionType: MotionType::Kinematic, objectLayer: 1);
+        BodyId moved = addBody(system: ref system, shape: cube, settings: k);
+        bool active = system.isActive(body: moved);
+        steps(system: ref system, n: 30);
+        Vec3 at = system.position(body: moved);
+        run.check(name: "body: a kinematic body is active when added, and gravity does not move it",
+            ok: active && at.x == 0.0 && at.y == 3.0 && at.z == 0.0, why: "active: ${active}; it is at (${at.x}, ${at.y}, ${at.z})");
+    }
+}

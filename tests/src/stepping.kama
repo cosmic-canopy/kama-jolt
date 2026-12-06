@@ -1,0 +1,133 @@
+// Stepping: the job system's concurrency, a step's collision steps, and what a step reports when a capacity is too small.
+
+import {
+    std::math::Vec3,
+    jolt::PhysicsSystem,
+    jolt::PhysicsSettings,
+    jolt::Layers,
+    jolt::Shape,
+    jolt::BodyId,
+    jolt::StepReport,
+    Run,
+    makeSystem,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+};
+
+export { steppingCases };
+
+fn int32 concurrencyOf(int32 threads) {
+    PhysicsSettings settings = PhysicsSettings.defaults();
+    settings.threads = threads;
+    Layers layers = Layers.movingAndStatic();
+    PhysicsSystem system = makeSystem(settings: settings, layers: layers);
+    return system.concurrency();
+}
+
+// Natively, a step's jobs run on the workers asked for and the calling thread (AGENTS.jolt.md § Decided, 4).
+@compileFor(!ARCH_WASM32)
+fn void concurrencyCases(ref Run run) {
+    int32 one = concurrencyOf(threads: 1);
+    int32 four = concurrencyOf(threads: 4);
+    run.check(name: "stepping: natively, one worker thread asked for runs a step's jobs two at once, with the caller",
+        ok: one == 2, why: "it runs ${one}");
+    run.check(name: "stepping: natively, four worker threads asked for run a step's jobs five at once", ok: four == 5,
+        why: "it runs ${four}");
+}
+
+// On the web there is no thread, so every job runs on the calling thread whatever is asked (§ Decided, 4).
+@compileFor(ARCH_WASM32)
+fn void concurrencyCases(ref Run run) {
+    int32 none = concurrencyOf(threads: 0);
+    int32 four = concurrencyOf(threads: 4);
+    run.check(name: "stepping: on the web, a step's jobs run one at a time, on the calling thread, whatever is asked",
+        ok: none == 1 && four == 1, why: "they run ${none} and ${four} at once");
+}
+
+// Where a sphere falling freely from 10 m is after `steps` steps of `deltaTime` in `collisionSteps` each.
+fn float32 fallen(int32 steps, float32 deltaTime, int32 collisionSteps) {
+    Layers layers = Layers.movingAndStatic();
+    PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+    Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+    BodyId b = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 10.0, z: 0.0), layer: 1));
+    for (int32 i = 0; i < steps; i = i + 1) {
+        StepReport r = system.step(deltaTime: deltaTime, collisionSteps: collisionSteps);
+    }
+    Vec3 p = system.position(body: b);
+    return p.y;
+}
+
+// The pyramid of ten boxes on a floor, made with `settings`, stepped once.
+fn StepReport crowded(PhysicsSettings settings) {
+    Layers layers = Layers.movingAndStatic();
+    PhysicsSystem system = makeSystem(settings: settings, layers: layers);
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
+    Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+    for (int32 row = 0; row < 4; row = row + 1) {
+        for (int32 i = 0; i < 4 - row; i = i + 1) {
+            float32 x = cast<float32>(i) * 1.0 + cast<float32>(row) * 0.5 - 1.5;
+            float32 y = 0.49 + cast<float32>(row) * 0.99;
+            BodyId b = addBody(system: ref system, shape: cube, settings: dynamicAt(position: Vec3.of(x: x, y: y, z: 0.0), layer: 1));
+        }
+    }
+    return system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
+}
+
+fn void steppingCases(ref Run run) {
+    concurrencyCases(run: ref run);
+
+    float32 twoSteps = fallen(steps: 2, deltaTime: 1.0 / 60.0, collisionSteps: 1);
+    float32 twoCollisionSteps = fallen(steps: 1, deltaTime: 1.0 / 30.0, collisionSteps: 2);
+    float32 oneCoarse = fallen(steps: 1, deltaTime: 1.0 / 30.0, collisionSteps: 1);
+    run.check(name: "stepping: one step of 1/30 s in two collision steps falls as two steps of 1/60 s",
+        ok: twoCollisionSteps - twoSteps < 0.000001 && twoSteps - twoCollisionSteps < 0.000001,
+        why: "it is at ${twoCollisionSteps}, the two steps at ${twoSteps}");
+    // Jolt integrates velocity, then position (semi-implicit Euler): one step of 1/30 s drops 9.81 * (1/30)^2, two of
+    // 1/60 s three quarters of that.
+    run.check(name: "stepping: one step of 1/30 s in one collision step falls further than in two",
+        ok: oneCoarse < twoCollisionSteps - 0.001, why: "it is at ${oneCoarse}, in two at ${twoCollisionSteps}");
+
+    StepReport roomy = crowded(settings: PhysicsSettings.defaults());
+    run.check(name: "stepping: ten boxes touching, in the default capacities, drop nothing", ok: roomy.complete(),
+        why: "a cache was full");
+    // Jolt raises either capacity to 4 at least, and its body pairs and cached manifolds share one allocator, sized by
+    // both capacities (ContactConstraintManager::ManifoldCache::Init). With room for the default body pairs it never
+    // runs out, so a step short of contact constraints reports those alone; with room for four of each it does, and
+    // which of the two caches finds it empty first is up to the step's jobs, so either is held.
+    PhysicsSettings fewContacts = PhysicsSettings.defaults();
+    fewContacts.maxContactConstraints = 4;
+    StepReport contacts = crowded(settings: fewContacts);
+    bool cm = contacts.manifoldCacheFull;
+    bool cp = contacts.bodyPairCacheFull;
+    bool cc = contacts.contactConstraintsFull;
+    run.check(name: "stepping: ten boxes touching, with room for four contact constraints, report those full alone",
+        ok: cc && !cm && !cp, why: "manifolds ${cm}, body pairs ${cp}, contact constraints ${cc}");
+    PhysicsSettings starved = PhysicsSettings.defaults();
+    starved.maxBodyPairs = 4;
+    starved.maxContactConstraints = 4;
+    StepReport dropped = crowded(settings: starved);
+    bool dm = dropped.manifoldCacheFull;
+    bool dp = dropped.bodyPairCacheFull;
+    bool dc = dropped.contactConstraintsFull;
+    run.check(name: "stepping: ten boxes touching, with room for four body pairs too, report the shared cache run out",
+        ok: dm || dp, why: "manifolds ${dm}, body pairs ${dp}, contact constraints ${dc}");
+
+    // Each of Jolt's error bits, as joltc returns it (the seam holds joltc's values to Jolt's, and to these).
+    StepReport manifolds = StepReport.of(errors: 1);
+    StepReport pairs = StepReport.of(errors: 2);
+    StepReport constraints = StepReport.of(errors: 4);
+    StepReport none = StepReport.of(errors: 0);
+    run.check(name: "stepping: Jolt's bit 1 reports the manifold cache full alone",
+        ok: manifolds.manifoldCacheFull && !manifolds.bodyPairCacheFull && !manifolds.contactConstraintsFull
+            && !manifolds.complete(), why: "it was read otherwise");
+    run.check(name: "stepping: Jolt's bit 2 reports the body pair cache full alone",
+        ok: pairs.bodyPairCacheFull && !pairs.manifoldCacheFull && !pairs.contactConstraintsFull && !pairs.complete(),
+        why: "it was read otherwise");
+    run.check(name: "stepping: Jolt's bit 4 reports the contact constraints full alone",
+        ok: constraints.contactConstraintsFull && !constraints.manifoldCacheFull && !constraints.bodyPairCacheFull
+            && !constraints.complete(), why: "it was read otherwise");
+    run.check(name: "stepping: no bit reports a complete step", ok: none.complete(), why: "it was read as incomplete");
+}

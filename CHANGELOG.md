@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to `@kama/jolt`. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
+package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Jolt Physics v5.6.0 and joltc `886e088`, vendored by `tools/vendor-jolt.sh` and compiled by kama from source,
+  natively and for the web, cross-platform deterministic, with a seam that fails a build that loses the configuration.
+- `PhysicsSystem`, `PhysicsSettings`, `Layers` and `PhysicsError`: a physics system with its layer tables and its job
+  system, Jolt's thread pool natively and the calling thread on the web, and `concurrency()`; settings Jolt would not
+  honour as asked refused as `SettingsRefused`, `PhysicsSettings.valid()` and Jolt's ceilings.
+- `Shape`: boxes and spheres, a size Jolt cannot take (not above its convex radius, or not finite) refused as
+  `ShapeFailed` before Jolt is asked.
+- `BodyId`, `BodyCreationSettings` and `MotionType`: static, kinematic and dynamic bodies added, read back and removed.
+- `step` and `StepReport`: a step in collision steps, and which capacity, if any, dropped contacts.
+- The tests: 73 cases natively and 72 on wasm, a fixed scene's hash held on every leg and at three thread counts.
+
+### Notes
+
+- Seeded on kama 0.9.1068 (2026-12-05), kyoten's pin.

@@ -1,0 +1,110 @@
+# @kama/jolt — what is true in THIS repo
+
+The two generated files carry the general rules: `AGENTS.md` is the language, and `AGENTS.package.md` is the half a
+publishable library needs. `kama agents install` writes both, and a re-install rewrites them, so they are **not**
+hand-edited. This file is the project-specific third, and it is the one to edit.
+
+## What this is
+
+**Jolt Physics for every kama target**, natively and on the web: rigid bodies, shapes, and later Jolt's character
+controller and its queries, deterministic across platforms. It binds Jolt through joltc, Jolt's C API, both vendored
+and built by kama from source. It names no engine: a game, a simulation or a tool uses it alike, and kyoten's physics
+module is its first user.
+
+The owner decided on 2026-12-05 that it is a package of its own (kyoten's `../kyoten/docs/design/physics.md`
+§ Decided, the sixty-third session's questions 5 to 9). kyoten is not married to it: games touch kyoten's physics
+module, never this package, so kyoten's own solver can replace it later behind the same interface.
+
+## Where things stand
+
+**Seeded on 2026-12-05 on kama 0.9.1068+g41baf742, kyoten's pin.** Built: Jolt v5.6.0 and joltc `886e088` vendored and
+built by kama; a physics system with its layers and its job system; box and sphere shapes; static, kinematic and
+dynamic bodies added, read and removed; a step and its report; and the determinism hash, equal natively (debug and
+release) and on wasm under node (debug and release) ([SPEC.md](SPEC.md)). 73 cases natively and 72 on wasm; 63 of 66
+mutations caught, the other three shown equivalent (below). Next: Jolt's `CharacterVirtual` and the
+queries kyoten's player needs ([ROADMAP.md](ROADMAP.md)).
+
+**The gate is `tools/test.sh`.** Run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and node) with
+`KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then falls back
+to `../kama`'s own build. Its first step names the compiler it runs. The vendored tree is committed, so the gate needs no network; `tools/vendor-jolt.sh` is run
+only to move a pin.
+
+## Decided
+
+1. **Decided on 2026-12-05: `@kama/jolt`, a general binding in a repository of its own** (the owner: "I think kama
+   jolt is probably fine for the package that is a jolt wrapper for kama assuming jolt is open source and commercil
+   friendly"; both are MIT, `third_party/*/LICENSE`).
+   - **Home:** `kama-jolt`, seeded locally; `cosmic-canopy/kama-jolt` is the owner's to create. Whether it is
+     first-party is kama's to rule, relayed by the owner.
+   - **What it binds:** bodies, shapes, the character controller and queries, under Jolt's own names
+     (`PhysicsSystem`, `BodyCreationSettings`, `MotionType`, object and broad-phase layers), so Jolt's documentation
+     reads across, with ownership in kama's types: one `PhysicsSystem` owns every Jolt object and hands out `BodyId`s.
+   - **Provenance:** the binding starts from the-mallow-man's `physics/` package (`70fe7ef`), the owner's own code, so
+     it carries no credit line.
+2. **Decided on 2026-12-05: joltc, vendored** at `886e088` with Jolt `v5.6.0`, the two pins moving together, since
+   joltc's `src/joltc.cpp` is written against one Jolt release.
+   - **What joltc lacks** goes in the C++ seam beside it (`csrc/seam/`), each piece reported upstream. So far, one: the
+     job system's concurrency (`jolt_seam_concurrency`).
+3. **Decided on 2026-12-05: kama builds Jolt from its vendored source,** natively and for the web, with no CMake in the
+   build.
+   - **`tools/vendor-jolt.sh`** fetches both projects by commit, configures Jolt through joltc's own CMake in the
+     package's configuration (5), builds it once with ninja, and copies what that build compiles and includes, byte
+     for byte: Jolt's 130 sources and the 305 files they include, joltc's 3 sources and its header. It writes
+     `third_party/VENDORED.md`, the wrappers in `csrc/units/`, and kama.json's `csources`.
+   - **Debug speed is the program's:** a debug build compiles Jolt at `-O0`, and only the root manifest's
+     `debug.optimize` raises it (kama's `docs/targets.md`; kama ruled a package's own level a non-goal on 2026-11-15,
+     as Cargo did). So a program names `jolt` in its own `debug.optimize`, and the README says so. kyoten's
+     `kyoten new` template and its examples write it. Measured when built: a thousand boxes dropped onto a floor and
+     stepped 600 times take 0.52 s at `-O0` against 0.17 s optimized, about three times (Windows, x86-64, every core).
+4. **Decided on 2026-12-05: threads.** Natively, Jolt's `JobSystemThreadPool`, `PhysicsSettings.threads` worker
+   threads (0 for Jolt's own count, one per core less one), each step's jobs also run on the calling thread. On the
+   web, no thread: built without pthreads, the pool runs every job on the calling thread whatever is asked, until a
+   threaded web build. A program's own job system, through joltc's job-system callbacks, replaces the pool later; the
+   pool is the stopgap, named as one.
+5. **Decided on 2026-12-05: determinism held by a committed hash** (the owner: "sounds reasonable so far").
+   - **The test:** a fixed scene, a floor, a pyramid of ten boxes, three spheres and a turned box, stepped 240 times at
+     60 Hz. The hash (FNV-1a, 64-bit) covers each body's position, rotation and linear and angular velocity, field by
+     field, by each float's bits, in the order the bodies were made. It is held equal on every leg, and at 1, 4 and the
+     default worker threads.
+   - **A change re-records it** with a written reason, as a size ratchet is.
+   - **Jolt holds itself the same way:** its `.github/workflows/determinism_check.yml` commits one hash per scene and
+     checks it on every platform it builds, emscripten in node included.
+   - **The configuration**, which `csrc/seam/jolt_seam.cpp` holds at compile time, failing a build that lost a piece:
+     - `JPH_CROSS_PLATFORM_DETERMINISTIC`, and `-ffp-contract=off`, as Jolt's CMake sets it then;
+     - single precision;
+     - 32-bit object layers, which joltc binds;
+     - no asserts, profiler, debug renderer or floating-point exceptions;
+     - each platform's own vector unit, as Jolt's CMake builds it: AVX2, BMI, POPCNT, LZCNT and F16C on x86-64; NEON
+       on arm64; SIMD128 on wasm, through Jolt's SSE 4.2 path.
+   - **"So far":** the configuration reopens if a build measures otherwise.
+
+## Settled while building, under the decisions above
+
+Each is the conventional path or the only one that builds, reported to the owner with the session's record.
+
+- **The sources are what Jolt's CMake compiles in the configuration,** read from its compile commands, never a list
+  kept by hand. The defines it gave every Jolt source are checked against the script's list, which kama.json's
+  `cxxflags` repeat, so a pin whose CMake defines something new fails the script rather than building differently.
+- **`-DJPH_NO_DEBUG`, in place of the `NDEBUG` Jolt's Release build defines.** Without either, Jolt defines `JPH_DEBUG`
+  in a debug build, which changes what it compiles. With it, a debug and a release build compile the same Jolt, and
+  differ only in optimisation, which the hash then holds.
+- **C++ exceptions and RTTI stay on.** Jolt's CMake turns both off by default, for their overhead alone: Jolt uses
+  neither. A package's `cxxflags` reach every C++ file of a program, another package's included, so turning them off
+  here would turn them off there.
+- **Each Jolt source is compiled through a one-line wrapper in `csrc/units/`,** never named as a `csources` entry,
+  since kama puts every entry's folder on the include path of every file in the program, and Jolt's folders hold
+  headers that shadow the C library's (`KAMA_GAPS.md`, KJOLT-1).
+- **Jolt is started by whatever needs it first,** a shape or a system, and never shut down: joltc's `JPH_Init` does
+  nothing the second time, and Jolt's factory and type registry are the process's.
+- **A system is made as asked or refused,** never quietly changed: joltc reads a capacity of 0 as its default, and Jolt
+  raises body pairs and contact constraints below 4 and lowers any capacity above its ceiling, so `create` refuses
+  those settings as `SettingsRefused`. Nothing else can fail: joltc's `JPH_Init` answers true and its constructors
+  answer `new`'s object, an allocation that fails aborting, as Jolt's own does. So the package has no error kind for
+  them, and `PhysicsError` is `@nonExhaustive` for the refusals still to be bound.
+- **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
+  `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
+  and the object-layer pair filter decides every pair, so the steps and the hash are the same.
+
+## Departures
+
+None from kama's package guidance.

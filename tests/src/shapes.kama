@@ -1,0 +1,46 @@
+// Shapes: what Jolt takes, and what the package refuses before Jolt is asked.
+
+import { std::math::Vec3, jolt::Shape, jolt::PhysicsError, Run };
+
+export { shapeCases };
+
+fn bool made(Result<Shape, PhysicsError> r) {
+    match (give r) {
+        case Ok(value: s): { return true; }
+        case Err(error: e): { return false; }
+    };
+}
+
+fn bool refused(Result<Shape, PhysicsError> r) {
+    match (give r) {
+        case Ok(value: s): { return false; }
+        case Err(error: e): { return e == PhysicsError::ShapeFailed; }
+    };
+}
+
+fn void shapeCases(ref Run run) {
+    float32 zero = 0.0;
+    float32 nan = zero / zero;
+    run.check(name: "shape: a box of half extent 1 is made",
+        ok: made(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: 1.0, z: 1.0))), why: "it was refused");
+    run.check(name: "shape: a thin box, each half just above the 0.05 convex radius, is made",
+        ok: made(r: Shape.box(halfExtent: Vec3.of(x: 0.051, y: 0.051, z: 0.051))), why: "it was refused");
+    run.check(name: "shape: a box half 0.05 wide, Jolt's convex radius, is refused as ShapeFailed",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: 0.05, y: 1.0, z: 1.0))), why: "it was made");
+    run.check(name: "shape: a box half 0.05 high is refused as ShapeFailed",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: 0.05, z: 1.0))), why: "it was made");
+    run.check(name: "shape: a box half 0.05 deep is refused as ShapeFailed",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: 1.0, z: 0.05))), why: "it was made");
+    run.check(name: "shape: a box with a negative half extent is refused",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: 1.0, y: 1.0, z: -1.0))), why: "it was made");
+    run.check(name: "shape: a box with a half extent not a number is refused",
+        ok: refused(r: Shape.box(halfExtent: Vec3.of(x: nan, y: 1.0, z: 1.0))), why: "it was made");
+    run.check(name: "shape: a sphere of radius 0.5 is made",
+        ok: made(r: Shape.sphere(radius: 0.5)), why: "it was refused");
+    run.check(name: "shape: a sphere of radius 0 is refused as ShapeFailed",
+        ok: refused(r: Shape.sphere(radius: 0.0)), why: "it was made");
+    run.check(name: "shape: a sphere of negative radius is refused",
+        ok: refused(r: Shape.sphere(radius: -1.0)), why: "it was made");
+    run.check(name: "shape: a sphere whose radius is not a number is refused",
+        ok: refused(r: Shape.sphere(radius: nan)), why: "it was made");
+}

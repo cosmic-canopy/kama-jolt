@@ -1,0 +1,67 @@
+// Layers: what collides with what, as said, and the broad-phase layer each object layer is sorted into.
+
+import {
+    std::math::Vec3,
+    jolt::PhysicsSystem,
+    jolt::PhysicsSettings,
+    jolt::Layers,
+    jolt::Shape,
+    jolt::BodyId,
+    jolt::StepReport,
+    Run,
+    makeSystem,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+};
+
+export { layerCases };
+
+// A sphere dropped from 2 m onto a floor in layer 0, the sphere in layer 1, for two seconds: where it ends.
+fn float32 dropOnto(const ref Layers layers) {
+    PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 10.0, y: 0.5, z: 10.0)));
+    Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+    BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 2.0, z: 0.0), layer: 1));
+    for (int32 i = 0; i < 120; i = i + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
+    Vec3 p = system.position(body: sphere);
+    return p.y;
+}
+
+fn void layerCases(ref Run run) {
+    Layers two = Layers.movingAndStatic();
+    uint32 objects = two.objectLayers();
+    uint32 broad = two.broadPhaseLayers();
+    run.check(name: "layers: Jolt's own pair is two object layers in two broad-phase layers",
+        ok: objects == 2 && broad == 2, why: "it is ${objects} in ${broad}");
+    run.check(name: "layers: in Jolt's own pair, what does not move never collides with itself",
+        ok: !two.collides(a: 0, b: 0), why: "it does");
+    run.check(name: "layers: in Jolt's own pair, what moves collides with what does not, in either order",
+        ok: two.collides(a: 0, b: 1) && two.collides(a: 1, b: 0), why: "it does not");
+    run.check(name: "layers: in Jolt's own pair, what moves collides with itself", ok: two.collides(a: 1, b: 1), why: "it does not");
+
+    Layers three = Layers.create(objectLayers: 3, broadPhaseLayers: 2);
+    run.check(name: "layers: new layers collide with nothing", ok: !three.collides(a: 0, b: 2) && !three.collides(a: 1, b: 1),
+        why: "a pair collides");
+    three.collide(a: 0, b: 2);
+    run.check(name: "layers: a pair said to collide collides in either order", ok: three.collides(a: 2, b: 0), why: "it does not");
+    run.check(name: "layers: saying one pair collides says nothing of another", ok: !three.collides(a: 0, b: 1), why: "it does");
+
+    float32 rests = dropOnto(layers: two);
+    run.check(name: "layers: a body collides with a floor in a layer it collides with, and rests on it",
+        ok: rests > 0.45, why: "it ended at ${rests}");
+    Layers apart = Layers.create(objectLayers: 2, broadPhaseLayers: 2);
+    apart.assign(objectLayer: 1, broadPhaseLayer: 1);
+    apart.collide(a: 1, b: 1);
+    float32 through = dropOnto(layers: apart);
+    run.check(name: "layers: a body falls through a floor in a layer it was never said to collide with",
+        ok: through < -2.0, why: "it ended at ${through}");
+    Layers together = Layers.create(objectLayers: 2, broadPhaseLayers: 2);
+    together.assign(objectLayer: 1, broadPhaseLayer: 1);
+    together.collide(a: 1, b: 0);
+    float32 onTop = dropOnto(layers: together);
+    run.check(name: "layers: layers made by hand, assigned and said to collide, collide as Jolt's own pair does",
+        ok: onTop > 0.45, why: "it ended at ${onTop}");
+}

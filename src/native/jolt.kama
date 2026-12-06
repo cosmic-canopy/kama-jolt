@@ -1,0 +1,130 @@
+// jolt::native — the joltc seam, spelled from the header (third_party/joltc/include/joltc.h, vendored byte for byte
+// from the pinned joltc by tools/vendor-jolt.sh, never edited by hand).
+//
+// From the-mallow-man's `physics/src/native/jolt.kama` (TMM 70fe7ef), the owner's code, taken as this package's start
+// and cut to what the package calls. INTERNAL: nothing outside `jolt` imports this module (kama.json gives it
+// `internal` visibility). kama emits no prototype for an `extern fn` (the header's is the only one), so every parameter
+// type below was read off joltc.h, and the read-only direction matters: a `const JPH_Vec3*` input is an
+// `UnsafeConstPtr<JPH_Vec3>`, a `JPH_Vec3*` output an `UnsafePtr<JPH_Vec3>`.
+//
+// Opaque handles (JPH_PhysicsSystem*, JPH_Shape*, …) are bare `UnsafePtr`, since C converts `void*` to any object
+// pointer, and a handle the header takes as `const T*` is an `UnsafeConstPtr`. Ids (`JPH_BodyID`, `JPH_ObjectLayer`)
+// are `uint32`, a `JPH_BroadPhaseLayer` is `uint8`, and a C enum is a `type extern enum` bound by its constants' names,
+// except `JPH_PhysicsUpdateError`, a bit set, which comes back as the `int32` it is.
+
+export {
+    JPH_Vec3, JPH_Quat, JPH_PhysicsSystemSettings, JobSystemThreadPoolConfig,
+    JPH_MotionType, JPH_Activation,
+    JPH_INVALID_BODY_ID,
+    JPH_Init, JPH_JobSystemThreadPool_Create, JPH_JobSystem_Destroy,
+    JPH_BroadPhaseLayerInterfaceTable_Create, JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer,
+    JPH_ObjectLayerPairFilterTable_Create, JPH_ObjectLayerPairFilterTable_EnableCollision,
+    JPH_ObjectVsBroadPhaseLayerFilterTable_Create,
+    JPH_PhysicsSystem_Create, JPH_PhysicsSystem_Destroy, JPH_PhysicsSystem_Update,
+    JPH_PhysicsSystem_OptimizeBroadPhase, JPH_PhysicsSystem_GetBodyInterface, JPH_PhysicsSystem_SetGravity,
+    JPH_PhysicsSystem_GetNumBodies,
+    JPH_BoxShape_Create, JPH_SphereShape_Create, JPH_Shape_Destroy,
+    JPH_BodyCreationSettings_Create3, JPH_BodyCreationSettings_Destroy,
+    JPH_BodyCreationSettings_SetFriction, JPH_BodyCreationSettings_SetRestitution,
+    JPH_BodyInterface_CreateAndAddBody, JPH_BodyInterface_RemoveAndDestroyBody,
+    JPH_BodyInterface_GetPosition, JPH_BodyInterface_GetRotation,
+    JPH_BodyInterface_GetLinearVelocity, JPH_BodyInterface_GetAngularVelocity,
+    JPH_BodyInterface_IsActive,
+    jolt_seam_concurrency, jolt_seam_max_bodies, jolt_seam_max_body_pairs, jolt_seam_max_contact_constraints,
+};
+
+extern "joltc.h";
+extern "jolt_seam.h";
+
+// ---- enums ---------------------------------------------------------------------------------------------------------
+// Bound by NAME (`type extern enum`): each variant is the header's own constant, so the numbers are joltc's by
+// construction and a renamed constant is a C compile error, not a silent renumbering.
+type extern enum JPH_MotionType : int32 {
+    JPH_MotionType_Static, JPH_MotionType_Kinematic, JPH_MotionType_Dynamic
+}
+type extern enum JPH_Activation : int32 { JPH_Activation_Activate, JPH_Activation_DontActivate }
+
+// JPH::BodyID::cInvalidBodyID: a C++ constant with no C spelling in joltc.h, so it is restated.
+comptime uint32 JPH_INVALID_BODY_ID = 0xFFFFFFFF;
+
+// ---- structs -------------------------------------------------------------------------------------------------------
+// Each is checked against the header field by field at build time (size and kind), so a joltc bump that reshapes one
+// fails `kama build` naming the field, rather than corrupting memory.
+
+@generate(of, zero)
+type extern value JPH_Vec3 {
+    public float32 x;
+    public float32 y;
+    public float32 z;
+}
+
+@generate(of, zero)
+type extern value JPH_Quat {
+    public float32 x;
+    public float32 y;
+    public float32 z;
+    public float32 w;
+}
+
+@generate(zero)
+type extern value JPH_PhysicsSystemSettings {
+    public uint32 maxBodies;
+    public uint32 numBodyMutexes;
+    public uint32 maxBodyPairs;
+    public uint32 maxContactConstraints;
+    public UnsafePtr broadPhaseLayerInterface;
+    public UnsafePtr objectLayerPairFilter;
+    public UnsafePtr objectVsBroadPhaseLayerFilter;
+}
+
+// joltc names this one without its `JPH_` prefix. Zero fields mean Jolt's default (2048 jobs, 8 barriers, one thread
+// per core minus one). On wasm with no threads, Jolt's pool ignores the count and runs every job on the calling thread.
+@generate(zero)
+type extern value JobSystemThreadPoolConfig {
+    public uint32 maxJobs;
+    public uint32 maxBarriers;
+    public int32 numThreads;
+}
+
+// ---- functions -----------------------------------------------------------------------------------------------------
+
+extern fn bool JPH_Init();
+extern fn UnsafePtr JPH_JobSystemThreadPool_Create(UnsafeConstPtr<JobSystemThreadPoolConfig> config);
+extern fn void JPH_JobSystem_Destroy(UnsafePtr jobSystem);
+
+extern fn UnsafePtr JPH_BroadPhaseLayerInterfaceTable_Create(uint32 numObjectLayers, uint32 numBroadPhaseLayers);
+extern fn void JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(UnsafePtr bpInterface, uint32 objectLayer, uint8 broadPhaseLayer);
+extern fn UnsafePtr JPH_ObjectLayerPairFilterTable_Create(uint32 numObjectLayers);
+extern fn void JPH_ObjectLayerPairFilterTable_EnableCollision(UnsafePtr objectFilter, uint32 layer1, uint32 layer2);
+extern fn UnsafePtr JPH_ObjectVsBroadPhaseLayerFilterTable_Create(UnsafePtr broadPhaseLayerInterface, uint32 numBroadPhaseLayers, UnsafePtr objectLayerPairFilter, uint32 numObjectLayers);
+
+extern fn UnsafePtr JPH_PhysicsSystem_Create(UnsafeConstPtr<JPH_PhysicsSystemSettings> settings);
+extern fn void JPH_PhysicsSystem_Destroy(UnsafePtr system);
+extern fn int32 JPH_PhysicsSystem_Update(UnsafePtr system, float32 deltaTime, int32 collisionSteps, UnsafePtr jobSystem);
+extern fn void JPH_PhysicsSystem_OptimizeBroadPhase(UnsafePtr system);
+extern fn UnsafePtr JPH_PhysicsSystem_GetBodyInterface(UnsafePtr system);
+extern fn void JPH_PhysicsSystem_SetGravity(UnsafePtr system, UnsafeConstPtr<JPH_Vec3> value);
+extern fn uint32 JPH_PhysicsSystem_GetNumBodies(UnsafeConstPtr system);
+
+extern fn UnsafePtr JPH_BoxShape_Create(UnsafeConstPtr<JPH_Vec3> halfExtent, float32 convexRadius);
+extern fn UnsafePtr JPH_SphereShape_Create(float32 radius);
+extern fn void JPH_Shape_Destroy(UnsafePtr shape);
+
+extern fn UnsafePtr JPH_BodyCreationSettings_Create3(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, JPH_MotionType motionType, uint32 objectLayer);
+extern fn void JPH_BodyCreationSettings_Destroy(UnsafePtr settings);
+extern fn void JPH_BodyCreationSettings_SetFriction(UnsafePtr settings, float32 value);
+extern fn void JPH_BodyCreationSettings_SetRestitution(UnsafePtr settings, float32 value);
+
+extern fn uint32 JPH_BodyInterface_CreateAndAddBody(UnsafePtr bodyInterface, UnsafeConstPtr settings, JPH_Activation activationMode);
+extern fn void JPH_BodyInterface_RemoveAndDestroyBody(UnsafePtr bodyInterface, uint32 bodyID);
+extern fn void JPH_BodyInterface_GetPosition(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> result);
+extern fn void JPH_BodyInterface_GetRotation(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Quat> result);
+extern fn void JPH_BodyInterface_GetLinearVelocity(UnsafePtr bodyInterface, uint32 bodyID, UnsafePtr<JPH_Vec3> velocity);
+extern fn void JPH_BodyInterface_GetAngularVelocity(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> angularVelocity);
+extern fn bool JPH_BodyInterface_IsActive(UnsafeConstPtr bodyInterface, uint32 bodyID);
+
+// The package's own seam (csrc/seam/jolt_seam.h): what joltc lacks.
+extern fn int32 jolt_seam_concurrency(UnsafeConstPtr jobSystem);
+extern fn uint32 jolt_seam_max_bodies();
+extern fn uint32 jolt_seam_max_body_pairs();
+extern fn uint32 jolt_seam_max_contact_constraints();

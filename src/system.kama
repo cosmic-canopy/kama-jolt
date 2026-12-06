@@ -1,0 +1,207 @@
+// jolt::PhysicsSystem — one Jolt physics system and every body in it.
+//
+// ONE OWNER, HANDLES OUT (as the-mallow-man's PhysicsWorld). The system owns every Jolt object and callers hold
+// `BodyId`s, which are plain data. Jolt's objects point at the system that made them, and kama cannot say that one
+// resource must not outlive another, so the shape that cannot dangle is the one where nothing outlives the system
+// because nothing else owns anything. Dropping the system frees every body and its layer tables, then its job system.
+//
+// THREADS. Jolt runs its own workers inside `step`, natively; every method here is called from the thread that owns the
+// system. joltc keeps one temporary allocator for the process, so two systems are never stepped at once.
+//
+// Jolt is started once per process (joltc's JPH_Init does nothing the second time) and never shut down: its factory and
+// type registry are the process's, and tearing them down under a second live system would break it.
+
+import {
+    std::math::Vec3,
+    std::math::Quat,
+    PhysicsError,
+    BodyId,
+    MotionType,
+    BodyCreationSettings,
+    PhysicsSettings,
+    StepReport,
+    Layers,
+    Shape,
+    jolt::native::JPH_Vec3,
+    jolt::native::JPH_Quat,
+    jolt::native::JPH_PhysicsSystemSettings,
+    jolt::native::JobSystemThreadPoolConfig,
+    jolt::native::JPH_MotionType,
+    jolt::native::JPH_Activation,
+    jolt::native::JPH_INVALID_BODY_ID,
+    jolt::native::JPH_Init,
+    jolt::native::JPH_JobSystemThreadPool_Create,
+    jolt::native::JPH_JobSystem_Destroy,
+    jolt::native::JPH_BroadPhaseLayerInterfaceTable_Create,
+    jolt::native::JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer,
+    jolt::native::JPH_ObjectLayerPairFilterTable_Create,
+    jolt::native::JPH_ObjectLayerPairFilterTable_EnableCollision,
+    jolt::native::JPH_ObjectVsBroadPhaseLayerFilterTable_Create,
+    jolt::native::JPH_PhysicsSystem_Create,
+    jolt::native::JPH_PhysicsSystem_Destroy,
+    jolt::native::JPH_PhysicsSystem_Update,
+    jolt::native::JPH_PhysicsSystem_OptimizeBroadPhase,
+    jolt::native::JPH_PhysicsSystem_GetBodyInterface,
+    jolt::native::JPH_PhysicsSystem_SetGravity,
+    jolt::native::JPH_PhysicsSystem_GetNumBodies,
+    jolt::native::JPH_BodyCreationSettings_Create3,
+    jolt::native::JPH_BodyCreationSettings_Destroy,
+    jolt::native::JPH_BodyCreationSettings_SetFriction,
+    jolt::native::JPH_BodyCreationSettings_SetRestitution,
+    jolt::native::JPH_BodyInterface_CreateAndAddBody,
+    jolt::native::JPH_BodyInterface_RemoveAndDestroyBody,
+    jolt::native::JPH_BodyInterface_GetPosition,
+    jolt::native::JPH_BodyInterface_GetRotation,
+    jolt::native::JPH_BodyInterface_GetLinearVelocity,
+    jolt::native::JPH_BodyInterface_GetAngularVelocity,
+    jolt::native::JPH_BodyInterface_IsActive,
+    jolt::native::jolt_seam_concurrency,
+};
+
+export { PhysicsSystem };
+
+type resource PhysicsSystem {
+    UnsafePtr system;      // JPH_PhysicsSystem*
+    UnsafePtr jobs;        // JPH_JobSystem*
+    UnsafePtr bodies;      // JPH_BodyInterface*, the system's own
+    uint32 layerCount;
+    uint32 capacity;
+
+    public unsafe ctor Result<PhysicsSystem, PhysicsError> create(PhysicsSettings settings, const ref Layers layers)
+    {
+        if (!settings.valid()) { return Result::Err(error: PhysicsError::SettingsRefused); }
+        // joltc's JPH_Init answers true, and its constructors answer `new`'s object: an allocation that fails aborts,
+        // as Jolt's own does, so nothing below can be refused once the settings are valid.
+        bool started = JPH_Init();
+
+        JobSystemThreadPoolConfig jc = JobSystemThreadPoolConfig.zero();
+        jc.numThreads = settings.threads > 0 ? settings.threads : -1;
+        UnsafePtr js = JPH_JobSystemThreadPool_Create(config: addr(of: jc));
+
+        uint32 objects = layers.objectLayers();
+        uint32 broadPhases = layers.broadPhaseLayers();
+        UnsafePtr bpl = JPH_BroadPhaseLayerInterfaceTable_Create(numObjectLayers: objects, numBroadPhaseLayers: broadPhases);
+        for (uint32 i = 0; i < objects; i = i + 1) {
+            JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(bpInterface: bpl, objectLayer: i,
+                broadPhaseLayer: layers.broadPhaseOfLayer(objectLayer: i));
+        }
+        UnsafePtr pairs = JPH_ObjectLayerPairFilterTable_Create(numObjectLayers: objects);
+        for (isize p = 0; p < layers.pairCount(); p = p + 1) {
+            JPH_ObjectLayerPairFilterTable_EnableCollision(objectFilter: pairs, layer1: layers.pairFirst(pair: p),
+                layer2: layers.pairSecond(pair: p));
+        }
+        UnsafePtr ovb = JPH_ObjectVsBroadPhaseLayerFilterTable_Create(broadPhaseLayerInterface: bpl,
+            numBroadPhaseLayers: broadPhases, objectLayerPairFilter: pairs, numObjectLayers: objects);
+
+        // The system takes the three tables and deletes them with itself.
+        JPH_PhysicsSystemSettings ss = JPH_PhysicsSystemSettings.zero();
+        ss.maxBodies = settings.maxBodies;
+        ss.numBodyMutexes = 0;
+        ss.maxBodyPairs = settings.maxBodyPairs;
+        ss.maxContactConstraints = settings.maxContactConstraints;
+        ss.broadPhaseLayerInterface = bpl;
+        ss.objectLayerPairFilter = pairs;
+        ss.objectVsBroadPhaseLayerFilter = ovb;
+        UnsafePtr sys = JPH_PhysicsSystem_Create(settings: addr(of: ss));
+        JPH_Vec3 g = JPH_Vec3.of(x: settings.gravity.x, y: settings.gravity.y, z: settings.gravity.z);
+        JPH_PhysicsSystem_SetGravity(system: sys, value: addr(of: g));
+
+        this.system = sys;
+        this.jobs = js;
+        this.bodies = JPH_PhysicsSystem_GetBodyInterface(system: sys);
+        this.layerCount = objects;
+        this.capacity = settings.maxBodies;
+    }
+
+    unsafe ~PhysicsSystem()
+    {
+        JPH_PhysicsSystem_Destroy(system: this.system);
+        JPH_JobSystem_Destroy(jobSystem: this.jobs);
+    }
+
+    // Makes a body of `shape` and adds it, active if it moves: Jolt never activates a static body
+    // (BodyInterface::AddBody). The body keeps its own reference to the shape.
+    public unsafe fn Result<BodyId, PhysicsError> addBody(const ref Shape shape, BodyCreationSettings settings)
+    {
+        if (settings.objectLayer >= this.layerCount) { panic(msg: "PhysicsSystem.addBody: no such object layer"); }
+        JPH_Vec3 p = JPH_Vec3.of(x: settings.position.x, y: settings.position.y, z: settings.position.z);
+        JPH_Quat r = JPH_Quat.of(x: settings.rotation.x, y: settings.rotation.y, z: settings.rotation.z,
+            w: settings.rotation.w);
+        UnsafePtr bcs = JPH_BodyCreationSettings_Create3(shape: shape.raw(), position: addr(of: p), rotation: addr(of: r),
+            motionType: joltMotion(m: settings.motionType), objectLayer: settings.objectLayer);
+        JPH_BodyCreationSettings_SetFriction(settings: bcs, value: settings.friction);
+        JPH_BodyCreationSettings_SetRestitution(settings: bcs, value: settings.restitution);
+        uint32 id = JPH_BodyInterface_CreateAndAddBody(bodyInterface: this.bodies, settings: bcs,
+            activationMode: JPH_Activation::JPH_Activation_Activate);
+        JPH_BodyCreationSettings_Destroy(settings: bcs);
+        if (id == JPH_INVALID_BODY_ID) { return Result::Err(error: PhysicsError::BodyLimit); }
+        return Result::Ok(value: BodyId.fromRaw(raw: id));
+    }
+
+    // Removes `body` and frees it. Its id names nothing after, and a later body may take its slot under a new sequence.
+    public unsafe fn void removeBody(BodyId body)
+    {
+        JPH_BodyInterface_RemoveAndDestroyBody(bodyInterface: this.bodies, bodyID: body.raw());
+    }
+
+    // Advances the simulation by `deltaTime` seconds in `collisionSteps` collision steps (1 at 60 Hz, more at a coarser
+    // step, as Jolt advises).
+    public unsafe fn StepReport step(float32 deltaTime, int32 collisionSteps)
+    {
+        int32 errors = JPH_PhysicsSystem_Update(system: this.system, deltaTime: deltaTime, collisionSteps: collisionSteps,
+            jobSystem: this.jobs);
+        return StepReport.of(errors: errors);
+    }
+
+    // Rebuilds the broad phase's trees for the bodies now in it, as Jolt advises after adding many bodies at once.
+    public unsafe fn void optimizeBroadPhase() { JPH_PhysicsSystem_OptimizeBroadPhase(system: this.system); }
+
+    public unsafe const fn uint32 bodyCount() { return JPH_PhysicsSystem_GetNumBodies(system: this.system); }
+
+    // How many of a step's jobs run at once: the worker threads and the calling thread. 1 on the web, which has none.
+    public unsafe const fn int32 concurrency() { return jolt_seam_concurrency(jobSystem: this.jobs); }
+
+    // A body's state, as of the last step.
+    public unsafe const fn Vec3 position(BodyId body)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_BodyInterface_GetPosition(bodyInterface: this.bodies, bodyId: body.raw(), result: addr(of: v));
+        return Vec3.of(x: v.x, y: v.y, z: v.z);
+    }
+
+    public unsafe const fn Quat rotation(BodyId body)
+    {
+        JPH_Quat q = JPH_Quat.zero();
+        JPH_BodyInterface_GetRotation(bodyInterface: this.bodies, bodyId: body.raw(), result: addr(of: q));
+        return Quat.of(x: q.x, y: q.y, z: q.z, w: q.w);
+    }
+
+    public unsafe const fn Vec3 linearVelocity(BodyId body)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_BodyInterface_GetLinearVelocity(bodyInterface: this.bodies, bodyID: body.raw(), velocity: addr(of: v));
+        return Vec3.of(x: v.x, y: v.y, z: v.z);
+    }
+
+    public unsafe const fn Vec3 angularVelocity(BodyId body)
+    {
+        JPH_Vec3 v = JPH_Vec3.zero();
+        JPH_BodyInterface_GetAngularVelocity(bodyInterface: this.bodies, bodyId: body.raw(), angularVelocity: addr(of: v));
+        return Vec3.of(x: v.x, y: v.y, z: v.z);
+    }
+
+    // Whether Jolt is simulating `body`: a moving body comes to rest and sleeps, and a static one is never active.
+    public unsafe const fn bool isActive(BodyId body)
+    {
+        return JPH_BodyInterface_IsActive(bodyInterface: this.bodies, bodyID: body.raw());
+    }
+}
+
+fn JPH_MotionType joltMotion(MotionType m)
+{
+    match (m) {
+        case Static:    { return JPH_MotionType::JPH_MotionType_Static; }
+        case Kinematic: { return JPH_MotionType::JPH_MotionType_Kinematic; }
+        case Dynamic:   { return JPH_MotionType::JPH_MotionType_Dynamic; }
+    };
+}

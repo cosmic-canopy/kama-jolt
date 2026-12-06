@@ -1,0 +1,54 @@
+// What the cases share: a system, a shape and a body made or the run stopped, since a case cannot go on without one.
+
+import {
+    std::math::Vec3,
+    std::math::Quat,
+    jolt::PhysicsSystem,
+    jolt::PhysicsSettings,
+    jolt::PhysicsError,
+    jolt::Layers,
+    jolt::Shape,
+    jolt::BodyId,
+    jolt::BodyCreationSettings,
+    jolt::MotionType,
+};
+
+export { makeSystem, makeShape, addBody, staticAt, dynamicAt, near };
+
+fn PhysicsSystem makeSystem(PhysicsSettings settings, const ref Layers layers) {
+    Result<PhysicsSystem, PhysicsError> r = PhysicsSystem.create(settings: settings, layers: layers);
+    match (give r) {
+        case Ok(value: s): { return give s; }
+        case Err(error: e): { panic(msg: "the tests' physics system was refused"); }
+    };
+}
+
+fn Shape makeShape(Result<Shape, PhysicsError> r) {
+    match (give r) {
+        case Ok(value: s): { return give s; }
+        case Err(error: e): { panic(msg: "a shape the tests need was refused"); }
+    };
+}
+
+fn BodyId addBody(ref PhysicsSystem system, const ref Shape shape, BodyCreationSettings settings) {
+    Result<BodyId, PhysicsError> r = system.addBody(shape: shape, settings: settings);
+    match (r) {
+        case Ok(value: b): { return b; }
+        case Err(error: e): { panic(msg: "a body the tests need was refused"); }
+    };
+}
+
+fn BodyCreationSettings staticAt(Vec3 position, uint32 layer) {
+    return BodyCreationSettings.of(position: position, rotation: Quat.identity(), motionType: MotionType::Static,
+        objectLayer: layer);
+}
+
+fn BodyCreationSettings dynamicAt(Vec3 position, uint32 layer) {
+    return BodyCreationSettings.of(position: position, rotation: Quat.identity(), motionType: MotionType::Dynamic,
+        objectLayer: layer);
+}
+
+fn bool near(float32 a, float32 b, float32 within) {
+    float32 d = a - b;
+    return d <= within && d >= -within;
+}

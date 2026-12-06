@@ -1,0 +1,121 @@
+// Determinism, held by a committed hash (AGENTS.jolt.md § Decided, 5): a fixed scene stepped a fixed number of times,
+// every body's position, rotation and linear and angular velocity hashed field by field, never struct bytes, equal on
+// every leg: native and wasm, debug and release, one worker thread or Jolt's default, as Jolt's own CI holds one hash a
+// scene. A change to the scene, the step or the hash re-records SCENE_HASH, with the reason in its commit.
+
+import {
+    core::println,
+    std::math::Vec3,
+    std::math::Quat,
+    jolt::PhysicsSystem,
+    jolt::PhysicsSettings,
+    jolt::Layers,
+    jolt::Shape,
+    jolt::BodyId,
+    jolt::BodyCreationSettings,
+    jolt::MotionType,
+    jolt::StepReport,
+    std::collections::DynamicArray,
+    Run,
+    makeSystem,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+};
+
+export { determinismCases };
+
+// Recorded on Windows natively, debug, on 2026-12-05, and held on every leg since.
+comptime uint64 SCENE_HASH = 1087119235982149000;
+comptime int32 SCENE_STEPS = 240;
+
+type value Fnv {
+    uint64 h;
+
+    public ctor start() { this.h = 14695981039346656037; }
+    public fn void word(uint32 w) {
+        uint64 x = this.h ^ cast<uint64>(w);
+        this.h = x * 1099511628211;
+    }
+    public fn void real(float32 f) { uint32 bits = bitcast<uint32>(f); this.word(w: bits); }
+    public fn void vec(Vec3 v) { this.real(f: v.x); this.real(f: v.y); this.real(f: v.z); }
+    public const fn uint64 value() { return this.h; }
+}
+
+// The scene: a floor; a pyramid of ten boxes, four at its base; three spheres dropped onto it off its centre; and a box
+// dropped turned onto its top, so the bodies meet at angles and the pyramid falls apart unevenly.
+fn uint64 sceneHash(int32 threads) {
+    PhysicsSettings settings = PhysicsSettings.defaults();
+    settings.threads = threads;
+    Layers layers = Layers.movingAndStatic();
+    PhysicsSystem system = makeSystem(settings: settings, layers: layers);
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
+    Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    Shape ball = makeShape(r: Shape.sphere(radius: 0.4));
+    DynamicArray<BodyId> bodies = DynamicArray.empty();
+    bodies.add(item: addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0)));
+    for (int32 row = 0; row < 4; row = row + 1) {
+        for (int32 i = 0; i < 4 - row; i = i + 1) {
+            float32 x = cast<float32>(i) * 1.05 + cast<float32>(row) * 0.525 - 1.575;
+            float32 y = 0.5 + cast<float32>(row) * 1.0;
+            bodies.add(item: addBody(system: ref system, shape: cube, settings: dynamicAt(position: Vec3.of(x: x, y: y, z: 0.0), layer: 1)));
+        }
+    }
+    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.3, y: 7.0, z: 0.2), layer: 1)));
+    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: -0.9, y: 9.0, z: -0.35), layer: 1)));
+    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 1.2, y: 11.0, z: 0.45), layer: 1)));
+    BodyCreationSettings turned = BodyCreationSettings.of(position: Vec3.of(x: 0.1, y: 6.0, z: -0.1),
+        rotation: Quat.fromAxisAngle(axis: Vec3.of(x: 0.6, y: 0.0, z: 0.8), rad: 0.7), motionType: MotionType::Dynamic,
+        objectLayer: 1);
+    bodies.add(item: addBody(system: ref system, shape: cube, settings: turned));
+    system.optimizeBroadPhase();
+
+    for (int32 s = 0; s < SCENE_STEPS; s = s + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
+
+    Fnv h = Fnv.start();
+    for (isize i = 0; i < bodies.length(); i = i + 1) {
+        BodyId b = bodies[i];
+        h.vec(v: system.position(body: b));
+        Quat q = system.rotation(body: b);
+        h.real(f: q.x); h.real(f: q.y); h.real(f: q.z); h.real(f: q.w);
+        h.vec(v: system.linearVelocity(body: b));
+        h.vec(v: system.angularVelocity(body: b));
+    }
+    return h.value();
+}
+
+// Whether the scene came apart at all, so the hash is of bodies that met, not of a pyramid standing still.
+fn bool sceneMoved() {
+    Layers layers = Layers.movingAndStatic();
+    PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
+    Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+    BodyId top = addBody(system: ref system, shape: cube, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 0.5, z: 0.0), layer: 1));
+    BodyCreationSettings turned = BodyCreationSettings.of(position: Vec3.of(x: 0.1, y: 6.0, z: -0.1),
+        rotation: Quat.fromAxisAngle(axis: Vec3.of(x: 0.6, y: 0.0, z: 0.8), rad: 0.7), motionType: MotionType::Dynamic,
+        objectLayer: 1);
+    BodyId falling = addBody(system: ref system, shape: cube, settings: turned);
+    for (int32 s = 0; s < SCENE_STEPS; s = s + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
+    Vec3 p = system.position(body: top);
+    return p.x != 0.0 || p.z != 0.0;
+}
+
+fn void determinismCases(ref Run run) {
+    uint64 first = sceneHash(threads: 0);
+    uint64 again = sceneHash(threads: 0);
+    uint64 one = sceneHash(threads: 1);
+    uint64 four = sceneHash(threads: 4);
+    if (first != SCENE_HASH) { println(s: "jolt tests: the scene's hash on this leg is ${first}"); }
+    run.check(name: "determinism: the scene's hash is the one recorded, on this leg", ok: first == SCENE_HASH,
+        why: "it is ${first}, not ${SCENE_HASH}");
+    run.check(name: "determinism: the scene stepped twice in one run hashes the same", ok: again == first,
+        why: "${again} after ${first}");
+    run.check(name: "determinism: one worker thread steps the scene as Jolt's default count does", ok: one == first,
+        why: "${one} against ${first}");
+    run.check(name: "determinism: four worker threads step the scene as Jolt's default count does", ok: four == first,
+        why: "${four} against ${first}");
+    run.check(name: "determinism: a box dropped turned onto another knocks it off its place, so bodies meet",
+        ok: sceneMoved(), why: "the box below did not move");
+}

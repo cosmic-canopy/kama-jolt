@@ -1,0 +1,83 @@
+// jolt::Layers — which object layers collide, and which broad-phase layer each one's bodies are sorted into. Jolt asks
+// a program for both before it makes a physics system, and keeps them for the system's life.
+//
+// An object layer is a number below `objectLayers()`; a body names one. A broad-phase layer is one of Jolt's few trees
+// of bodies: static bodies in a tree of their own, rebuilt rarely, is Jolt's own advice. Two object layers collide only
+// where `collide` said so, in either order. A layer out of range is a program's mistake, not its input, so it panics
+// as an index out of range does.
+
+import { std::collections::DynamicArray, PhysicsSystem };
+
+export { Layers };
+
+type resource Layers {
+    uint32 objects;
+    uint32 broadPhases;
+    DynamicArray<uint8> broadPhaseOf;
+    DynamicArray<uint32> pairs;          // each collision as two layers, side by side
+
+    friend PhysicsSystem::create[broadPhaseOfLayer, pairCount, pairFirst, pairSecond];
+
+    // `objectLayers` layers, each in broad-phase layer 0 until assigned, and nothing colliding until `collide` says so.
+    public ctor create(uint32 objectLayers, uint32 broadPhaseLayers)
+    {
+        if (objectLayers == 0) { panic(msg: "Layers: a system needs one object layer at least"); }
+        if (broadPhaseLayers == 0 || broadPhaseLayers > 256) { panic(msg: "Layers: broad-phase layers are 1 to 256"); }
+        this.objects = objectLayers;
+        this.broadPhases = broadPhaseLayers;
+        this.broadPhaseOf = DynamicArray.empty();
+        for (uint32 i = 0; i < objectLayers; i = i + 1) { this.broadPhaseOf.add(item: 0); }
+        this.pairs = DynamicArray.empty();
+    }
+
+    // Jolt's own two layers (its HelloWorld): layer 0 for bodies that do not move, in a broad-phase tree of their own,
+    // and layer 1 for those that do, which collide with both.
+    public ctor movingAndStatic()
+    {
+        this.objects = 2;
+        this.broadPhases = 2;
+        this.broadPhaseOf = DynamicArray.empty();
+        this.broadPhaseOf.add(item: 0);
+        this.broadPhaseOf.add(item: 1);
+        this.pairs = DynamicArray.empty();
+        this.pairs.add(item: 1);
+        this.pairs.add(item: 0);
+        this.pairs.add(item: 1);
+        this.pairs.add(item: 1);
+    }
+
+    public const fn uint32 objectLayers() { return this.objects; }
+    public const fn uint32 broadPhaseLayers() { return this.broadPhases; }
+
+    // Sorts the bodies of `objectLayer` into the broad-phase layer `broadPhaseLayer`.
+    public fn void assign(uint32 objectLayer, uint32 broadPhaseLayer)
+    {
+        if (objectLayer >= this.objects) { panic(msg: "Layers.assign: no such object layer"); }
+        if (broadPhaseLayer >= this.broadPhases) { panic(msg: "Layers.assign: no such broad-phase layer"); }
+        this.broadPhaseOf[cast<isize>(objectLayer)] = truncate<uint8>(broadPhaseLayer);
+    }
+
+    // Bodies of layer `a` collide with bodies of layer `b`, and the other way round. `a` and `b` may be one layer.
+    public fn void collide(uint32 a, uint32 b)
+    {
+        if (a >= this.objects || b >= this.objects) { panic(msg: "Layers.collide: no such object layer"); }
+        this.pairs.add(item: a);
+        this.pairs.add(item: b);
+    }
+
+    // Whether `collide` was said of `a` and `b`, in either order.
+    public const fn bool collides(uint32 a, uint32 b)
+    {
+        for (isize i = 0; i + 1 < this.pairs.length(); i = i + 2) {
+            uint32 x = this.pairs[i];
+            uint32 y = this.pairs[i + 1];
+            if ((x == a && y == b) || (x == b && y == a)) { return true; }
+        }
+        return false;
+    }
+
+    const fn uint8 broadPhaseOfLayer(uint32 objectLayer) { return this.broadPhaseOf[cast<isize>(objectLayer)]; }
+    const fn isize pairCount() { return this.pairs.length() / 2; }
+    const fn uint32 pairFirst(isize pair) { return this.pairs[pair * 2]; }
+    const fn uint32 pairSecond(isize pair) { return this.pairs[pair * 2 + 1]; }
+}

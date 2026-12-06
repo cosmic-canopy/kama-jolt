@@ -1,0 +1,44 @@
+# @kama/jolt roadmap
+
+**The order of work, and nothing else.** One row per item: what it is, and a link to its reasoning in
+[ROADMAP_DETAIL.md](ROADMAP_DETAIL.md) or to the decision behind it in [AGENTS.jolt.md](AGENTS.jolt.md#decided).
+What the package is, as each piece lands, is its `SPEC.md`, and the history is the git log.
+
+> **Keep this file short.** `tools/check-roadmap.sh` holds the split, as `@kama/imagediff`'s and kama's guards do: a
+> line ceiling, a ceiling per row, every detail section scheduled by a row, and every id valid.
+>
+> **`JOLT-<n>` is a permanent id, not a position.** It is assigned once, from the counter below, which the same edit
+> bumps; it is never reused or renumbered, and a shipped row's id retires with it.
+
+**Next id: JOLT-11**
+
+**The order follows kyoten's first slice** (its `docs/FIRST-SLICE.md`, step 11): what its player needs first, then
+what a level of records and glTF needs, then the rest as programs need it.
+
+## NOW: kyoten's player
+
+Built: Jolt and joltc vendored and built by kama on every target, a system, box and sphere shapes, bodies, a step, and
+the determinism hash held on every leg ([SPEC.md](SPEC.md)).
+
+| id | item | why |
+|---|---|---|
+| JOLT-1 | **`CharacterVirtual`**: Jolt's character controller, its update, ground state and contacts, in the hash's scene | [detail](ROADMAP_DETAIL.md#character) |
+| JOLT-2 | **Queries**: a ray cast and a shape cast against the system, filtered by layer, closest hit first | [detail](ROADMAP_DETAIL.md#queries) |
+| JOLT-3 | **The level's shapes**: capsule, cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
+
+## LATER: as programs need them
+
+| id | item | why |
+|---|---|---|
+| JOLT-4 | **Contacts as events**, collected in a step and handed over sorted, since Jolt's listeners run on its jobs in no fixed order | [decided, 5](AGENTS.jolt.md#decided) |
+| JOLT-5 | **Constraints**: fixed, hinge, slider, distance, point, cone and six degrees of freedom | [decided, 1](AGENTS.jolt.md#decided) |
+| JOLT-6 | **A program's own job system** through joltc's callbacks, in place of Jolt's thread pool | [decided, 4](AGENTS.jolt.md#decided) |
+| JOLT-7 | **Threads on the web**, with a threaded web build | [decided, 4](AGENTS.jolt.md#decided) |
+| JOLT-8 | **The hash on arm64**, natively on the Mac Mini, NEON's leg of the decided configuration | [decided, 5](AGENTS.jolt.md#decided) |
+
+## ALONGSIDE
+
+| id | item | why |
+|---|---|---|
+| JOLT-9 | **The seam's pieces offered upstream** to joltc, each as it is added (the job system's concurrency so far) | [decided, 2](AGENTS.jolt.md#decided) |
+| JOLT-10 | **The first publish**, once the remote exists, kama has ruled on it, and the tests are green on every target it claims | [detail](ROADMAP_DETAIL.md#publish) |
