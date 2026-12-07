@@ -16,7 +16,9 @@ added to the hash's scene, so every leg holds it.
 **Drives it:** a level of records and then of glTF (kyoten's A2): what a level's records and meshes name.
 
 **Builds:** cylinder, convex hull, triangle mesh, height field and compound shapes, and a shape scaled or offset, each
-made with what Jolt refuses checked first and answered as a `PhysicsError`, as a box, a sphere and a capsule are.
+made with what Jolt refuses checked first and answered as a `PhysicsError`, as a box, a sphere and a capsule are. And
+a box's convex radius below Jolt's 0.05 m, as `BoxShapeSettings` takes one: `box` holds it at 0.05 m, so it refuses a
+box under 10 cm on any side, such as a level's thin wall (found by kyoten's physics module, 2026-12-06).
 
 **Open, asked when it comes up:** a triangle mesh in Jolt is for static bodies, colliding with neither another mesh
 nor a height field; whether a level's moving props are convex hulls made from their meshes or compounds of boxes is the
