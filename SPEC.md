@@ -220,7 +220,7 @@ target (`third_party/VENDORED.md`):
 
 **Its frames.** Jolt's step and its deepest queries keep fixed arrays on the stack, so they never allocate, and some
 frames pass 32 KiB: 27 on wasm in debug and 4 in release, and 14 and 7 natively on Windows x86-64 (measured 2026-12-07
-with `-Wframe-larger-than=32768` as a warning, kama 0.9.1073, emsdk 6.0.13, clang 23.1.3). The largest is
+with `-Wframe-larger-than=32768` as a warning, kama 0.9.1073; emcc 7.0.3 on wasm, clang 23.1.3 natively). The largest is
 `PhysicsSystem::ProcessBodyPair`'s, run for each pair of bodies that may touch: 72,448 B on wasm in debug and 68,912 B
 in release. The suites run the step and every query on kama's 256 KiB web stack, debug and release. A program that
 holds its frames to a guard leaves C++ out of it with `-Wno-frame-larger-than` in its `cxxflags`, which reach C++ files
