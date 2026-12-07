@@ -39,6 +39,7 @@ export {
     JPH_CharacterVirtual_GetPosition, JPH_CharacterVirtual_SetPosition,
     JPH_CharacterVirtual_GetRotation, JPH_CharacterVirtual_SetRotation,
     JPH_CharacterVirtual_GetInnerBodyID, JPH_CharacterVirtual_Update, JPH_CharacterVirtual_ExtendedUpdate,
+    JPH_CharacterVirtual_RefreshContacts,
     JPH_CharacterVirtual_GetNumActiveContacts, JPH_CharacterVirtual_GetActiveContact,
     JPH_CharacterBase_GetGroundState, JPH_CharacterBase_GetGroundPosition, JPH_CharacterBase_GetGroundNormal,
     JPH_CharacterBase_GetGroundVelocity, JPH_CharacterBase_GetGroundBodyId,
@@ -251,6 +252,7 @@ extern fn void JPH_CharacterVirtual_SetRotation(UnsafePtr character, UnsafeConst
 extern fn uint32 JPH_CharacterVirtual_GetInnerBodyID(UnsafeConstPtr character);
 extern fn void JPH_CharacterVirtual_Update(UnsafePtr character, float32 deltaTime, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
 extern fn void JPH_CharacterVirtual_ExtendedUpdate(UnsafePtr character, float32 deltaTime, UnsafeConstPtr<JPH_ExtendedUpdateSettings> settings, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
+extern fn void JPH_CharacterVirtual_RefreshContacts(UnsafePtr character, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
 extern fn uint32 JPH_CharacterVirtual_GetNumActiveContacts(UnsafePtr character);
 extern fn void JPH_CharacterVirtual_GetActiveContact(UnsafePtr character, uint32 index, UnsafePtr<JPH_CharacterContact> result);
 extern fn JPH_GroundState JPH_CharacterBase_GetGroundState(UnsafePtr character);

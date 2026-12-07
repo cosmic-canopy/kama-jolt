@@ -96,6 +96,7 @@ import {
     jolt::native::JPH_CharacterVirtual_GetInnerBodyID,
     jolt::native::JPH_CharacterVirtual_Update,
     jolt::native::JPH_CharacterVirtual_ExtendedUpdate,
+    jolt::native::JPH_CharacterVirtual_RefreshContacts,
     jolt::native::JPH_CharacterVirtual_GetNumActiveContacts,
     jolt::native::JPH_CharacterVirtual_GetActiveContact,
     jolt::native::JPH_CharacterBase_GetGroundState,
@@ -352,6 +353,17 @@ type resource PhysicsSystem {
     {
         JPH_Vec3 v = toJolt(v: position);
         JPH_CharacterVirtual_SetPosition(character: this.characterAt(character: character), position: addr(of: v));
+    }
+
+    // Finds `character`'s contacts and what it stands on anew where it is, without moving it: Jolt's `RefreshContacts`,
+    // for after `setCharacterPosition`, as Jolt advises after a teleport. An update starts from what the character stood
+    // on before it moved, so without one a character set in the air above a floor sticks back down to it at its next
+    // extended update, and one set onto a floor is in the air until then.
+    public unsafe fn void refreshCharacterContacts(CharacterId character)
+    {
+        Held h = this.characters[this.slotOf(character: character)];
+        JPH_CharacterVirtual_RefreshContacts(character: cast<UnsafePtr>(h.handle), layer: h.layer, system: this.system,
+            bodyFilter: null, shapeFilter: null);
     }
 
     public unsafe const fn Quat characterRotation(CharacterId character)

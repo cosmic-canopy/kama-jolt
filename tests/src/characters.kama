@@ -627,6 +627,58 @@ fn void slopeCases(ref Run run) {
 
 // Walking off a platform 1 m high, more than the 0.5 m the extended update sticks down: it falls, and lands below.
 // Walking off a ledge 0.3 m high, less than the extended update sticks down: whether it ever left the ground.
+// A walker standing on the floor, set 0.3 m above it at x = 3, less than the 0.5 m it sticks down, then refreshed or
+// not, then one extended step standing still: what it stands on just after it was set, and where it ends.
+fn Vec3 setAbove(bool refresh, ref GroundState afterSet) {
+    PhysicsSystem system = freshSystem();
+    BodyId ground = addFloor(system: ref system);
+    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    walkFor(system: ref system, c: c, walk: Vec3.zero(), steps: 10, extended: true);
+    if (system.characterGroundState(character: c) != GroundState::OnGround) { panic(msg: "the set walker never stood"); }
+    system.setCharacterPosition(character: c, position: Vec3.of(x: 3.0, y: 0.3, z: 0.0));
+    if (refresh) { system.refreshCharacterContacts(character: c); }
+    afterSet = system.characterGroundState(character: c);
+    strideOnce(system: ref system, c: c, walk: Vec3.zero(), extended: true);
+    return system.characterPosition(character: c);
+}
+
+// A walker in the air, set onto the floor at x = 3, then refreshed or not: what it stands on before it moves.
+fn GroundState setOnto(bool refresh) {
+    PhysicsSystem system = freshSystem();
+    BodyId ground = addFloor(system: ref system);
+    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 3.0, z: 0.0));
+    strideOnce(system: ref system, c: c, walk: Vec3.zero(), extended: true);
+    if (system.characterGroundState(character: c) != GroundState::InAir) { panic(msg: "the set walker was not in the air"); }
+    system.setCharacterPosition(character: c, position: Vec3.of(x: 3.0, y: 0.0, z: 0.0));
+    if (refresh) { system.refreshCharacterContacts(character: c); }
+    return system.characterGroundState(character: c);
+}
+
+fn void refreshCases(ref Run run) {
+    float32 dt = 1.0 / 60.0;
+    // Standing, it was last given one step of gravity (`setWalk`); in the air it keeps that and gains another.
+    float32 fallen = 0.3 - 2.0 * 9.81 * dt * dt;
+    GroundState refreshed = GroundState::OnGround;
+    Vec3 p = setAbove(refresh: true, afterSet: ref refreshed);
+    uint32 refreshedCode = groundCode(g: refreshed);
+    run.check(name: "character: set in the air above the floor it stood on, a refresh finds it in the air, and it falls from where it was set",
+        ok: refreshed == GroundState::InAir && near(a: p.y, b: fallen, within: 0.001) && near(a: p.x, b: 3.0, within: 0.001),
+        why: "ground ${refreshedCode} after the refresh, then at (${p.x}, ${p.y})");
+    GroundState stale = GroundState::InAir;
+    Vec3 q = setAbove(refresh: false, afterSet: ref stale);
+    uint32 staleCode = groundCode(g: stale);
+    run.check(name: "character: set in the air with no refresh, an update starts from the ground it stood on, so it sticks back to the floor",
+        ok: stale == GroundState::OnGround && near(a: q.y, b: 0.0, within: 0.02) && near(a: q.x, b: 3.0, within: 0.001),
+        why: "ground ${staleCode} after it was set, then at (${q.x}, ${q.y})");
+    GroundState onto = setOnto(refresh: true);
+    GroundState ontoStale = setOnto(refresh: false);
+    uint32 ontoCode = groundCode(g: onto);
+    uint32 ontoStaleCode = groundCode(g: ontoStale);
+    run.check(name: "character: set onto the floor from the air, a refresh finds it on the ground before it moves, and none leaves it in the air",
+        ok: onto == GroundState::OnGround && ontoStale == GroundState::InAir,
+        why: "ground ${ontoCode} refreshed, ${ontoStaleCode} not");
+}
+
 fn bool ledgeWalkInAir(ExtendedUpdateSettings settings) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
@@ -821,6 +873,7 @@ fn void characterCases(ref Run run) {
     defaultCases(run: ref run);
     idCases(run: ref run);
     placeCases(run: ref run);
+    refreshCases(run: ref run);
     floorCases(run: ref run);
     fallCases(run: ref run);
     wallCases(run: ref run);

@@ -29,6 +29,12 @@ changed values; the other five shown equivalent or out of a test's reach (below)
 caught, the rest shown equivalent (below). Next: the level's shapes, and what kyoten's player needs
 ([ROADMAP.md](ROADMAP.md)).
 
+**A teleported character's contacts are refreshed since 2026-12-07** (found by kyoten's physics adapter, which places a
+character when a game moves its transform): `refreshCharacterContacts`, joltc's `JPH_CharacterVirtual_RefreshContacts`,
+test-first. Its three cases: set in the air above the floor it stood on, it falls from there, and with no refresh it
+sticks back down; set onto the floor, it stands at once. The first and third were red without it, and the second was
+sharpened to hold where it was set; two mutations caught, the refresh's layer and the position setter. The gate green in 80 s on kyoten's pin 0.9.1073: 166 cases natively and 165 on wasm, each debug and release, the 15 misuses each ended by its panic, and the scene's hash unchanged.
+
 **Held on macOS arm64 since 2026-12-06** (JOLT-8, on the Mac Mini, Apple M4, emsdk 7.0.0), NEON's leg of the decided
 configuration: the gate green, 163 cases natively and 162 on wasm, each debug and release, and the 15 misuses each
 ended by its panic, on kyoten's pin 0.9.1073; the seeding's scene was green there on 0.9.1068 too (73 and 72).

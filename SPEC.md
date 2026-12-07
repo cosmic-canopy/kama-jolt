@@ -134,6 +134,11 @@ characters as it owns its bodies, and hands out a `CharacterId` for each.
   steep to stand on, where it first takes away what pushes into the slope. A character standing on a walkable slope
   creeps down it by whatever gravity the program gives it while it stands: Jolt's own samples give one step's worth,
   and a program that gives none holds still.
+- **A character set somewhere else, a teleport, is then given `refreshCharacterContacts(character)`**, Jolt's
+  `RefreshContacts`, as Jolt advises: it finds what the character touches and stands on where it now is, without moving
+  it. An update starts from what the character stood on before it moved, so without one a character set in the air
+  above a floor it stood on sticks back down to it at its next extended update, and one set onto a floor is in the air
+  until then.
 
 **Read back:** `characterPosition`, `characterRotation` and `characterLinearVelocity`, each with its setter;
 `characterGroundState` (`OnGround`, `OnSteepGround`, `NotSupported`, `InAir`), `characterGroundPosition`,
