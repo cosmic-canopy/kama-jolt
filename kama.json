@@ -13,8 +13,8 @@
     ]
   },
   "modules": {
-    ".": { "visibility": "public" },
-    "native": { "visibility": "internal" }
+    ".": { "visibility": "public", "importsOnly": ["std::math", "std::collections", "native"] },
+    "native": { "visibility": "internal", "importsOnly": [] }
   },
   "cxxflags": [
     "-DJPH_CROSS_PLATFORM_DETERMINISTIC",
