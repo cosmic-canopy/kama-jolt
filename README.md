@@ -19,6 +19,9 @@ Debugging info and kama's checks stay.
 { "debug": { "optimize": ["jolt"] } }
 ```
 
+A program that reaches Jolt through another package, and so never imports `jolt` itself, names the package in
+full, `"@kama/jolt"`: kama refuses `jolt` there as no module the program imports (0.9.1085).
+
 **An x86-64 build needs AVX2**, as Jolt's own CMake builds by default.
 
 Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Jolt and joltc are MIT,
