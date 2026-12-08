@@ -50,6 +50,13 @@ node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bas
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,
 On macOS). Its first step names the compiler it runs. The vendored tree is committed, so the gate needs
 no network; `tools/vendor-jolt.sh` is run only to move a pin.
+
+**CI runs the gate** (`.github/workflows/ci.yml`) on GitHub's hosted runners, Linux, Windows and macOS, on `main`'s
+newest commit, a newer push cancelling the run before it, and a change to docs alone, but the roadmap, running nothing.
+It builds the kama `.kama-version` pins, and no other, cached by its commit, and each FAIL line is an annotation
+carrying the output after it (`.github/annotate.awk`, kyoten's). A bump is a commit of its own, made with the gate green
+on the new compiler, that moves the pin and raises every manifest's `"kama"` minimum to it (kyoten's web-and-native.md
+§ Decided, 2026-12-08).
 - **Each leg also runs the package's panics,** one to a run, since a panic ends a program: the tests program, given
   `misuses`, lists each misuse and the message its panic prints, and given `misuse <name>`, makes that one call
   (`tests/src/misuse.kama`). The gate holds every run listed to a failing exit and its message. One panic no run
