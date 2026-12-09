@@ -11,7 +11,7 @@
 # Set KAMA inside that shell (`bash -lic 'KAMA=… tools/test.sh'`): one set in Git Bash never reaches it, and the script
 # then falls back to ../kama's own build. The run's first step names the compiler it runs.
 # A leg with no `emcc` or `node` is skipped, and says so. A build that fails fails its leg: no binary of an earlier
-# build is ever run in its place.
+# build is ever run in its place. Every failure is a FAIL line.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +29,21 @@ fi
 
 failed=0
 step() { echo; echo "== $*"; }
+# Every failure the gate meets is a FAIL line, which CI annotates as it is printed (.github/annotate.awk): kama's own
+# errors and a build's log print none. `must` runs a command the gate holds to pass and names it when it does not;
+# `quiet` drops a command's output but not must's FAIL line. From kyoten's tools/test.sh.
+must() {
+    local what="$1"; shift
+    "$@" && return 0
+    echo "FAIL $what: exit $?"
+    failed=1
+}
+quiet() { "$@" > /dev/null; }
+gateCase() {
+    local name="$1" want="$2" got="$3"
+    if [ "$got" = "$want" ]; then echo "ok   gate: $name"
+    else echo "FAIL gate: $name: said '$got', where '$want'"; failed=1; fi
+}
 # A run's last line is its count; a run that ends without one ended early, whatever its exit status.
 counted() {
     local log="$1" leg="$2"
@@ -79,14 +94,23 @@ build() {
 step "kama"
 echo "$KAMA: $("$KAMA" --version)"
 
+step "the gate's own verdicts, crafted"
+mkdir -p tests/out
+gateCase "a command that passes says nothing" "failed=0" "$(failed=0; must "a pass" true; echo "failed=$failed")"
+gateCase "a command that fails is named with its exit status, and the gate goes on" \
+    "FAIL a refusal: exit 3"$'\n'"failed=1" "$(failed=0; must "a refusal" sh -c 'exit 3'; echo "failed=$failed")"
+gateCase "a quiet command's output is dropped, and its failure still named" \
+    "FAIL a quiet refusal: exit 4"$'\n'"failed=1" \
+    "$(failed=0; must "a quiet refusal" quiet sh -c 'echo said; exit 4'; echo "failed=$failed")"
+
 step "the roadmap"
-sh tools/check-roadmap.sh || failed=1
+must "tools/check-roadmap.sh" sh tools/check-roadmap.sh
 
 step "kama check"
-"$KAMA" pkg install kama.json >/dev/null
-"$KAMA" check kama.json || failed=1
-"$KAMA" pkg install tests/kama.json >/dev/null
-"$KAMA" check tests/kama.json || failed=1
+for manifest in kama.json tests/kama.json; do
+    must "kama pkg install $manifest" quiet "$KAMA" pkg install "$manifest"
+    must "kama check $manifest" "$KAMA" check "$manifest"
+done
 
 for mode in debug release; do
     step "native, $mode"
