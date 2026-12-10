@@ -7,7 +7,7 @@
 // moves with itself, which rays, other bodies and Jolt's contacts then meet.
 
 import {
-    std::math::Vec3,
+    std::math::F32Vec3,
     BodyId,
     MotionType,
     jolt::native::JPH_Vec3,
@@ -50,14 +50,14 @@ type enum BackFaceMode { IgnoreBackFaces, CollideWithBackFaces }
 // reads Jolt's own defaults through the seam, never through joltc's `JPH_CharacterVirtualSettings_Init`, which makes an
 // `EmptyShape` on each call that nothing frees. Each field is public. Angles are radians.
 type value CharacterVirtualSettings {
-    public Vec3 up;                              // the character's up, Jolt's (0, 1, 0)
-    public Vec3 supportingVolumeNormal;          // the plane, in the character's own space, whose contacts behind it
+    public F32Vec3 up;                              // the character's up, Jolt's (0, 1, 0)
+    public F32Vec3 supportingVolumeNormal;          // the plane, in the character's own space, whose contacts behind it
     public float32 supportingVolumeConstant;     //   can hold it up: normal · p + constant = 0, Jolt's (0, 1, 0), -1e10
     public float32 maxSlopeAngle;                // the steepest ground it stands on, Jolt's 50 degrees
     public bool enhancedInternalEdgeRemoval;
     public float32 mass;                         // kg: how hard it presses on what it stands on, Jolt's 70
     public float32 maxStrength;                  // N: the most it pushes other bodies with, Jolt's 100
-    public Vec3 shapeOffset;                     // the shape's offset from the character's position
+    public F32Vec3 shapeOffset;                     // the shape's offset from the character's position
     public BackFaceMode backFaceMode;
     public float32 predictiveContactDistance;
     public uint32 maxCollisionIterations;
@@ -100,12 +100,12 @@ type value CharacterVirtualSettings {
 // floor when the ground falls away under a walking character, and walking up a step. A zero step turns either off.
 // `defaults()` reads Jolt's own through the seam.
 type value ExtendedUpdateSettings {
-    public Vec3 stickToFloorStepDown;            // Jolt's (0, -0.5, 0)
-    public Vec3 walkStairsStepUp;                // Jolt's (0, 0.4, 0)
+    public F32Vec3 stickToFloorStepDown;            // Jolt's (0, -0.5, 0)
+    public F32Vec3 walkStairsStepUp;                // Jolt's (0, 0.4, 0)
     public float32 walkStairsMinStepForward;     // Jolt's 0.02 m
     public float32 walkStairsStepForwardTest;    // Jolt's 0.15 m
     public float32 walkStairsCosAngleForwardContact;   // Jolt's cos(75 degrees)
-    public Vec3 walkStairsStepDownExtra;         // Jolt's zero
+    public F32Vec3 walkStairsStepDownExtra;         // Jolt's zero
 
     public unsafe ctor defaults()
     {
@@ -127,10 +127,10 @@ type value ExtendedUpdateSettings {
 type value CharacterContact {
     public BodyId body;                // the body met, or invalid when it is a character
     public CharacterId character;      // the character met, or invalid when it is a body
-    public Vec3 position;              // where, in the world
-    public Vec3 linearVelocity;        // the velocity of what was met, there
-    public Vec3 contactNormal;         // pointing from what was met toward the character
-    public Vec3 surfaceNormal;         // the surface's own normal, there
+    public F32Vec3 position;              // where, in the world
+    public F32Vec3 linearVelocity;        // the velocity of what was met, there
+    public F32Vec3 contactNormal;         // pointing from what was met toward the character
+    public F32Vec3 surfaceNormal;         // the surface's own normal, there
     public float32 distance;           // how far apart, negative when they overlap
     public float32 fraction;           // how far along the character's move it was met, 0 to 1
     public MotionType motionType;      // of the body met
@@ -141,4 +141,4 @@ type value CharacterContact {
     public bool isBackFacing;          // the character met the back of a triangle
 }
 
-fn Vec3 fromJolt(JPH_Vec3 v) { return Vec3.of(x: v.x, y: v.y, z: v.z); }
+fn F32Vec3 fromJolt(JPH_Vec3 v) { return F32Vec3.of(x: v.x, y: v.y, z: v.z); }

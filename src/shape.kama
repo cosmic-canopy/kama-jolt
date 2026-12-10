@@ -4,7 +4,7 @@
 // time): without its allocator, Jolt's first `new` crashes.
 
 import {
-    std::math::Vec3,
+    std::math::F32Vec3,
     PhysicsError,
     PhysicsSystem,
     jolt::native::JPH_Vec3,
@@ -30,7 +30,7 @@ type resource Shape {
     friend PhysicsSystem::castShape[raw];
 
     // A box of half extent `halfExtent` about its centre, each half above 0.05 m, Jolt's convex radius, and finite.
-    public unsafe ctor Result<Shape, PhysicsError> box(Vec3 halfExtent)
+    public unsafe ctor Result<Shape, PhysicsError> box(F32Vec3 halfExtent)
     {
         bool started = JPH_Init();
         if (!(sizeAbove(x: halfExtent.x, least: CONVEX_RADIUS) && sizeAbove(x: halfExtent.y, least: CONVEX_RADIUS)

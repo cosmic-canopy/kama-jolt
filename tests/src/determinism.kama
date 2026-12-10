@@ -6,8 +6,8 @@
 
 import {
     core::println,
-    std::math::Vec3,
-    std::math::Quat,
+    std::math::F32Vec3,
+    std::math::F32Quat,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
     jolt::Layers,
@@ -51,7 +51,7 @@ type value Fnv {
         this.h = x * 1099511628211;
     }
     public fn void real(float32 f) { uint32 bits = bitcast<uint32>(f); this.word(w: bits); }
-    public fn void vec(Vec3 v) { this.real(f: v.x); this.real(f: v.y); this.real(f: v.z); }
+    public fn void vec(F32Vec3 v) { this.real(f: v.x); this.real(f: v.y); this.real(f: v.z); }
     public const fn uint64 value() { return this.h; }
 }
 
@@ -65,33 +65,33 @@ fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     settings.threads = threads;
     Layers layers = Layers.movingAndStatic();
     PhysicsSystem system = makeSystem(settings: settings, layers: layers);
-    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
-    Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
     Shape ball = makeShape(r: Shape.sphere(radius: 0.4));
     DynamicArray<BodyId> bodies = DynamicArray.empty();
-    bodies.add(item: addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0)));
+    bodies.add(item: addBody(system: ref system, shape: floorShape, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0)));
     for (int32 row = 0; row < 4; row = row + 1) {
         for (int32 i = 0; i < 4 - row; i = i + 1) {
             float32 x = cast<float32>(i) * 1.05 + cast<float32>(row) * 0.525 - 1.575;
             float32 y = 0.5 + cast<float32>(row) * 1.0;
-            bodies.add(item: addBody(system: ref system, shape: cube, settings: dynamicAt(position: Vec3.of(x: x, y: y, z: 0.0), layer: 1)));
+            bodies.add(item: addBody(system: ref system, shape: cube, settings: dynamicAt(position: F32Vec3.of(x: x, y: y, z: 0.0), layer: 1)));
         }
     }
-    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.3, y: 7.0, z: 0.2), layer: 1)));
-    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: -0.9, y: 9.0, z: -0.35), layer: 1)));
-    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 1.2, y: 11.0, z: 0.45), layer: 1)));
-    BodyCreationSettings turned = BodyCreationSettings.of(position: Vec3.of(x: 0.1, y: 6.0, z: -0.1),
-        rotation: Quat.fromAxisAngle(axis: Vec3.of(x: 0.6, y: 0.0, z: 0.8), rad: 0.7), motionType: MotionType::Dynamic,
+    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 0.3, y: 7.0, z: 0.2), layer: 1)));
+    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: -0.9, y: 9.0, z: -0.35), layer: 1)));
+    bodies.add(item: addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 1.2, y: 11.0, z: 0.45), layer: 1)));
+    BodyCreationSettings turned = BodyCreationSettings.of(position: F32Vec3.of(x: 0.1, y: 6.0, z: -0.1),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.6, y: 0.0, z: 0.8), rad: 0.7), motionType: MotionType::Dynamic,
         objectLayer: 1);
     bodies.add(item: addBody(system: ref system, shape: cube, settings: turned));
-    CharacterId solid = addSolidWalker(system: ref system, at: Vec3.of(x: -5.0, y: 0.0, z: 0.3));
-    CharacterId plain = addWalker(system: ref system, at: Vec3.of(x: 5.0, y: 0.0, z: -0.3));
+    CharacterId solid = addSolidWalker(system: ref system, at: F32Vec3.of(x: -5.0, y: 0.0, z: 0.3));
+    CharacterId plain = addWalker(system: ref system, at: F32Vec3.of(x: 5.0, y: 0.0, z: -0.3));
     bodies.add(item: system.characterInnerBody(character: solid));
     system.optimizeBroadPhase();
 
     for (int32 s = 0; s < SCENE_STEPS; s = s + 1) {
-        driveCharacter(system: ref system, c: solid, walk: Vec3.of(x: 2.5, y: 0.0, z: 0.0), extended: true);
-        driveCharacter(system: ref system, c: plain, walk: Vec3.of(x: -2.0, y: 0.0, z: 0.1), extended: true);
+        driveCharacter(system: ref system, c: solid, walk: F32Vec3.of(x: 2.5, y: 0.0, z: 0.0), extended: true);
+        driveCharacter(system: ref system, c: plain, walk: F32Vec3.of(x: -2.0, y: 0.0, z: 0.1), extended: true);
         StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
     }
 
@@ -99,7 +99,7 @@ fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     for (isize i = 0; i < bodies.length(); i = i + 1) {
         BodyId b = bodies[i];
         h.vec(v: system.position(body: b));
-        Quat q = system.rotation(body: b);
+        F32Quat q = system.rotation(body: b);
         h.real(f: q.x); h.real(f: q.y); h.real(f: q.z); h.real(f: q.w);
         h.vec(v: system.linearVelocity(body: b));
         h.vec(v: system.angularVelocity(body: b));
@@ -107,14 +107,14 @@ fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     hashCharacter(h: ref h, system: system, c: solid);
     hashCharacter(h: ref h, system: system, c: plain);
     queryHits = hashQueries(h: ref h, system: system, ball: ball, cube: cube);
-    Vec3 end = system.characterPosition(character: solid);
+    F32Vec3 end = system.characterPosition(character: solid);
     walkerX = end.x;
     return h.value();
 }
 
 fn void hashCharacter(ref Fnv h, const ref PhysicsSystem system, CharacterId c) {
     h.vec(v: system.characterPosition(character: c));
-    Quat q = system.characterRotation(character: c);
+    F32Quat q = system.characterRotation(character: c);
     h.real(f: q.x); h.real(f: q.y); h.real(f: q.z); h.real(f: q.w);
     h.vec(v: system.characterLinearVelocity(character: c));
     h.word(w: groundCode(g: system.characterGroundState(character: c)));
@@ -128,23 +128,23 @@ fn int32 hashQueries(ref Fnv h, const ref PhysicsSystem system, const ref Shape 
     QueryFilter moving = QueryFilter.asLayer(objectLayer: 1);
     for (int32 i = 0; i < 9; i = i + 1) {
         for (int32 k = 0; k < 3; k = k + 1) {
-            Vec3 o = Vec3.of(x: cast<float32>(i) * 0.5 - 2.0, y: 12.0, z: cast<float32>(k) * 0.5 - 0.5);
-            hits = hits + hashRay(h: ref h, answer: system.castRay(origin: o, direction: Vec3.of(x: 0.0, y: -13.0, z: 0.0),
+            F32Vec3 o = F32Vec3.of(x: cast<float32>(i) * 0.5 - 2.0, y: 12.0, z: cast<float32>(k) * 0.5 - 0.5);
+            hits = hits + hashRay(h: ref h, answer: system.castRay(origin: o, direction: F32Vec3.of(x: 0.0, y: -13.0, z: 0.0),
                 filter: moving));
         }
     }
-    hits = hits + hashRay(h: ref h, answer: system.castRay(origin: Vec3.of(x: -9.0, y: 0.5, z: 0.0), direction: Vec3.of(x: 18.0, y: 0.0, z: 0.0),
+    hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: -9.0, y: 0.5, z: 0.0), direction: F32Vec3.of(x: 18.0, y: 0.0, z: 0.0),
         filter: moving));
-    hits = hits + hashRay(h: ref h, answer: system.castRay(origin: Vec3.of(x: 9.0, y: 1.2, z: 0.1), direction: Vec3.of(x: -18.0, y: 0.0, z: 0.0),
+    hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: 9.0, y: 1.2, z: 0.1), direction: F32Vec3.of(x: -18.0, y: 0.0, z: 0.0),
         filter: moving));
     LayerSet both = LayerSet.empty();
     both.include(objectLayer: 0);
     both.include(objectLayer: 1);
     QueryFilter all = QueryFilter.ofLayers(layers: give both);
-    hits = hits + hashShape(h: ref h, answer: system.castShape(shape: ball, position: Vec3.of(x: 0.3, y: 12.0, z: 0.1), rotation: Quat.identity(),
-        direction: Vec3.of(x: 0.0, y: -13.0, z: 0.0), filter: all));
-    hits = hits + hashShape(h: ref h, answer: system.castShape(shape: cube, position: Vec3.of(x: 9.0, y: 0.8, z: 0.0),
-        rotation: Quat.fromAxisAngle(axis: Vec3.of(x: 0.0, y: 1.0, z: 0.0), rad: 0.4), direction: Vec3.of(x: -18.0, y: 0.0, z: 0.0),
+    hits = hits + hashShape(h: ref h, answer: system.castShape(shape: ball, position: F32Vec3.of(x: 0.3, y: 12.0, z: 0.1), rotation: F32Quat.identity(),
+        direction: F32Vec3.of(x: 0.0, y: -13.0, z: 0.0), filter: all));
+    hits = hits + hashShape(h: ref h, answer: system.castShape(shape: cube, position: F32Vec3.of(x: 9.0, y: 0.8, z: 0.0),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), rad: 0.4), direction: F32Vec3.of(x: -18.0, y: 0.0, z: 0.0),
         filter: all));
     return hits;
 }
@@ -181,16 +181,16 @@ fn int32 hashShape(ref Fnv h, Optional<ShapeHit> answer) {
 fn bool sceneMoved() {
     Layers layers = Layers.movingAndStatic();
     PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
-    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
-    Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
-    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
-    BodyId top = addBody(system: ref system, shape: cube, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 0.5, z: 0.0), layer: 1));
-    BodyCreationSettings turned = BodyCreationSettings.of(position: Vec3.of(x: 0.1, y: 6.0, z: -0.1),
-        rotation: Quat.fromAxisAngle(axis: Vec3.of(x: 0.6, y: 0.0, z: 0.8), rad: 0.7), motionType: MotionType::Dynamic,
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+    BodyId top = addBody(system: ref system, shape: cube, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 0.5, z: 0.0), layer: 1));
+    BodyCreationSettings turned = BodyCreationSettings.of(position: F32Vec3.of(x: 0.1, y: 6.0, z: -0.1),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.6, y: 0.0, z: 0.8), rad: 0.7), motionType: MotionType::Dynamic,
         objectLayer: 1);
     BodyId falling = addBody(system: ref system, shape: cube, settings: turned);
     for (int32 s = 0; s < SCENE_STEPS; s = s + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
-    Vec3 p = system.position(body: top);
+    F32Vec3 p = system.position(body: top);
     return p.x != 0.0 || p.z != 0.0;
 }
 

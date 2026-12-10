@@ -2,8 +2,8 @@
 // ignored, each answering the closest hit. A row of boxes on the X axis is what most cases cast at.
 
 import {
-    std::math::Vec3,
-    std::math::Quat,
+    std::math::F32Vec3,
+    std::math::F32Quat,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
     jolt::PhysicsError,
@@ -29,15 +29,15 @@ import {
 
 export { queryCases };
 
-fn bool nearVec3(Vec3 a, Vec3 b, float32 within) {
+fn bool nearVec3(F32Vec3 a, F32Vec3 b, float32 within) {
     return near(a: a.x, b: b.x, within: within) && near(a: a.y, b: b.y, within: within)
         && near(a: a.z, b: b.z, within: within);
 }
 
 // A cube of half extent 0.5 at (x, 1, 0), static, in `layer`.
 fn BodyId addCube(ref PhysicsSystem system, float32 x, uint32 layer) {
-    Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
-    return addBody(system: ref system, shape: cube, settings: staticAt(position: Vec3.of(x: x, y: 1.0, z: 0.0), layer: layer));
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    return addBody(system: ref system, shape: cube, settings: staticAt(position: F32Vec3.of(x: x, y: 1.0, z: 0.0), layer: layer));
 }
 
 // What a ray answered, flattened for a case's checks: whether it hit, and if so its body, fraction, point and normal.
@@ -45,8 +45,8 @@ type value Seen {
     public bool hit;
     public BodyId body;
     public float32 fraction;
-    public Vec3 point;
-    public Vec3 normal;
+    public F32Vec3 point;
+    public F32Vec3 normal;
     public float32 depth;
 
     public ctor of(Optional<RayHit> answer) {
@@ -54,8 +54,8 @@ type value Seen {
         this.hit = false;
         this.body = BodyId.invalid();
         this.fraction = 0.0;
-        this.point = Vec3.of(x: 0.0, y: 0.0, z: 0.0);
-        this.normal = Vec3.of(x: 0.0, y: 0.0, z: 0.0);
+        this.point = F32Vec3.of(x: 0.0, y: 0.0, z: 0.0);
+        this.normal = F32Vec3.of(x: 0.0, y: 0.0, z: 0.0);
         match (answer) {
             case Some(value: h): {
                 this.hit = true;
@@ -73,8 +73,8 @@ type value Seen {
         this.hit = false;
         this.body = BodyId.invalid();
         this.fraction = 0.0;
-        this.point = Vec3.of(x: 0.0, y: 0.0, z: 0.0);
-        this.normal = Vec3.of(x: 0.0, y: 0.0, z: 0.0);
+        this.point = F32Vec3.of(x: 0.0, y: 0.0, z: 0.0);
+        this.normal = F32Vec3.of(x: 0.0, y: 0.0, z: 0.0);
         match (answer) {
             case Some(value: h): {
                 this.hit = true;
@@ -92,41 +92,41 @@ type value Seen {
 fn void rayCases(ref Run run) {
     Layers layers = Layers.movingAndStatic();
     PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
-    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
-    BodyId ground = addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 20.0, y: 0.5, z: 20.0)));
+    BodyId ground = addBody(system: ref system, shape: floorShape, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
     BodyId first = addCube(system: ref system, x: 3.0, layer: 0);
     BodyId second = addCube(system: ref system, x: 6.0, layer: 1);
     BodyId third = addCube(system: ref system, x: 9.0, layer: 0);
     QueryFilter all = QueryFilter.asLayer(objectLayer: 1);
 
-    Seen s = Seen.of(answer: system.castRay(origin: Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: Vec3.of(x: 20.0, y: 0.0, z: 0.0),
+    Seen s = Seen.of(answer: system.castRay(origin: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: F32Vec3.of(x: 20.0, y: 0.0, z: 0.0),
         filter: all));
     run.check(name: "query: a ray answers the nearest of the bodies in its way, where it met it, and the face's normal",
         ok: s.hit && s.body.equals(other: first) && near(a: s.fraction, b: 0.125, within: 0.0001)
-            && nearVec3(a: s.point, b: Vec3.of(x: 2.5, y: 1.0, z: 0.0), within: 0.001)
-            && nearVec3(a: s.normal, b: Vec3.of(x: -1.0, y: 0.0, z: 0.0), within: 0.001),
+            && nearVec3(a: s.point, b: F32Vec3.of(x: 2.5, y: 1.0, z: 0.0), within: 0.001)
+            && nearVec3(a: s.normal, b: F32Vec3.of(x: -1.0, y: 0.0, z: 0.0), within: 0.001),
         why: "hit ${s.hit}, fraction ${s.fraction}, point (${s.point.x}, ${s.point.y}), normal (${s.normal.x}, ${s.normal.y})");
 
-    Seen down = Seen.of(answer: system.castRay(origin: Vec3.of(x: 0.0, y: 5.0, z: 0.0), direction: Vec3.of(x: 0.0, y: -10.0, z: 0.0),
+    Seen down = Seen.of(answer: system.castRay(origin: F32Vec3.of(x: 0.0, y: 5.0, z: 0.0), direction: F32Vec3.of(x: 0.0, y: -10.0, z: 0.0),
         filter: all));
     run.check(name: "query: a ray down meets the floor's top, its normal up",
         ok: down.hit && down.body.equals(other: ground) && near(a: down.fraction, b: 0.5, within: 0.0001)
-            && nearVec3(a: down.normal, b: Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.001),
+            && nearVec3(a: down.normal, b: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.001),
         why: "hit ${down.hit}, fraction ${down.fraction}, normal y ${down.normal.y}");
 
-    Seen stops = Seen.of(answer: system.castRay(origin: Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: Vec3.of(x: 2.0, y: 0.0, z: 0.0),
+    Seen stops = Seen.of(answer: system.castRay(origin: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0),
         filter: all));
     run.check(name: "query: a ray is as long as its direction, and meets nothing beyond it", ok: !stops.hit,
         why: "it hit at ${stops.fraction}");
 
-    Seen inside = Seen.of(answer: system.castRay(origin: Vec3.of(x: 3.0, y: 1.0, z: 0.0), direction: Vec3.of(x: 20.0, y: 0.0, z: 0.0),
+    Seen inside = Seen.of(answer: system.castRay(origin: F32Vec3.of(x: 3.0, y: 1.0, z: 0.0), direction: F32Vec3.of(x: 20.0, y: 0.0, z: 0.0),
         filter: all));
     run.check(name: "query: a ray starting inside a body meets it at once, a convex body being solid",
         ok: inside.hit && inside.body.equals(other: first) && inside.fraction == 0.0, why: "fraction ${inside.fraction}");
 
     QueryFilter pastFirst = QueryFilter.asLayer(objectLayer: 1);
     pastFirst.ignore(body: first);
-    Seen past = Seen.of(answer: system.castRay(origin: Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: Vec3.of(x: 20.0, y: 0.0, z: 0.0),
+    Seen past = Seen.of(answer: system.castRay(origin: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: F32Vec3.of(x: 20.0, y: 0.0, z: 0.0),
         filter: pastFirst));
     run.check(name: "query: a body ignored is passed through, to the next",
         ok: past.hit && past.body.equals(other: second) && near(a: past.fraction, b: 0.275, within: 0.0001),
@@ -135,7 +135,7 @@ fn void rayCases(ref Run run) {
     QueryFilter pastTwo = QueryFilter.asLayer(objectLayer: 1);
     pastTwo.ignore(body: first);
     pastTwo.ignore(body: second);
-    Seen beyond = Seen.of(answer: system.castRay(origin: Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: Vec3.of(x: 20.0, y: 0.0, z: 0.0),
+    Seen beyond = Seen.of(answer: system.castRay(origin: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), direction: F32Vec3.of(x: 20.0, y: 0.0, z: 0.0),
         filter: pastTwo));
     run.check(name: "query: every body ignored is passed through",
         ok: beyond.hit && beyond.body.equals(other: third), why: "hit ${beyond.hit}, fraction ${beyond.fraction}");
@@ -153,8 +153,8 @@ fn void filterCases(ref Run run) {
     BodyId glass = addCube(system: ref system, x: 3.0, layer: 2);
     BodyId wall = addCube(system: ref system, x: 6.0, layer: 0);
     BodyId crate = addCube(system: ref system, x: 9.0, layer: 1);
-    Vec3 o = Vec3.of(x: 0.0, y: 1.0, z: 0.0);
-    Vec3 d = Vec3.of(x: 20.0, y: 0.0, z: 0.0);
+    F32Vec3 o = F32Vec3.of(x: 0.0, y: 1.0, z: 0.0);
+    F32Vec3 d = F32Vec3.of(x: 20.0, y: 0.0, z: 0.0);
 
     Seen asMoving = Seen.of(answer: system.castRay(origin: o, direction: d, filter: QueryFilter.asLayer(objectLayer: 1)));
     run.check(name: "query: a ray as a layer meets what that layer collides with, by the system's table, passing the rest",
@@ -202,11 +202,11 @@ fn void filterCases(ref Run run) {
 fn void characterQueryCases(ref Run run) {
     Layers layers = Layers.movingAndStatic();
     PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
-    CharacterId plain = addWalker(system: ref system, at: Vec3.of(x: 3.0, y: 0.0, z: 0.0));
-    CharacterId solid = addSolidWalker(system: ref system, at: Vec3.of(x: 6.0, y: 0.0, z: 0.0));
+    CharacterId plain = addWalker(system: ref system, at: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0));
+    CharacterId solid = addSolidWalker(system: ref system, at: F32Vec3.of(x: 6.0, y: 0.0, z: 0.0));
     BodyId inner = system.characterInnerBody(character: solid);
-    Vec3 o = Vec3.of(x: 0.0, y: 1.0, z: 0.0);
-    Vec3 d = Vec3.of(x: 20.0, y: 0.0, z: 0.0);
+    F32Vec3 o = F32Vec3.of(x: 0.0, y: 1.0, z: 0.0);
+    F32Vec3 d = F32Vec3.of(x: 20.0, y: 0.0, z: 0.0);
     Seen s = Seen.of(answer: system.castRay(origin: o, direction: d, filter: QueryFilter.asLayer(objectLayer: 1)));
     run.check(name: "query: a ray passes a character without an inner body and meets one with, its inner body",
         ok: s.hit && s.body.equals(other: inner), why: "hit ${s.hit}, fraction ${s.fraction}");
@@ -223,21 +223,21 @@ fn void shapeCastCases(ref Run run) {
     BodyId first = addCube(system: ref system, x: 3.0, layer: 0);
     BodyId second = addCube(system: ref system, x: 6.0, layer: 0);
     Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
-    Vec3 d = Vec3.of(x: 20.0, y: 0.0, z: 0.0);
+    F32Vec3 d = F32Vec3.of(x: 20.0, y: 0.0, z: 0.0);
     QueryFilter all = QueryFilter.asLayer(objectLayer: 1);
 
-    Seen s = Seen.ofShape(answer: system.castShape(shape: ball, position: Vec3.of(x: 0.0, y: 1.0, z: 0.0),
-        rotation: Quat.identity(), direction: d, filter: all));
+    Seen s = Seen.ofShape(answer: system.castShape(shape: ball, position: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0),
+        rotation: F32Quat.identity(), direction: d, filter: all));
     run.check(name: "query: a sphere swept along a path answers the nearest body, where it touched, and its normal",
         ok: s.hit && s.body.equals(other: first) && near(a: s.fraction, b: 0.1, within: 0.0005)
-            && nearVec3(a: s.point, b: Vec3.of(x: 2.5, y: 1.0, z: 0.0), within: 0.005)
-            && nearVec3(a: s.normal, b: Vec3.of(x: -1.0, y: 0.0, z: 0.0), within: 0.001) && s.depth == 0.0,
+            && nearVec3(a: s.point, b: F32Vec3.of(x: 2.5, y: 1.0, z: 0.0), within: 0.005)
+            && nearVec3(a: s.normal, b: F32Vec3.of(x: -1.0, y: 0.0, z: 0.0), within: 0.001) && s.depth == 0.0,
         why: "hit ${s.hit}, fraction ${s.fraction}, point (${s.point.x}, ${s.point.y}), normal (${s.normal.x}, ${s.normal.y}), depth ${s.depth}");
 
     QueryFilter pastFirst = QueryFilter.asLayer(objectLayer: 1);
     pastFirst.ignore(body: first);
-    Seen past = Seen.ofShape(answer: system.castShape(shape: ball, position: Vec3.of(x: 0.0, y: 1.0, z: 0.0),
-        rotation: Quat.identity(), direction: d, filter: pastFirst));
+    Seen past = Seen.ofShape(answer: system.castShape(shape: ball, position: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0),
+        rotation: F32Quat.identity(), direction: d, filter: pastFirst));
     run.check(name: "query: a swept shape passes a body ignored, to the next",
         ok: past.hit && past.body.equals(other: second) && near(a: past.fraction, b: 0.25, within: 0.0005),
         why: "hit ${past.hit}, fraction ${past.fraction}");
@@ -245,25 +245,25 @@ fn void shapeCastCases(ref Run run) {
     LayerSet movingOnly = LayerSet.empty();
     movingOnly.include(objectLayer: 1);
     QueryFilter glassOnly = QueryFilter.ofLayers(layers: give movingOnly);
-    Seen missed = Seen.ofShape(answer: system.castShape(shape: ball, position: Vec3.of(x: 0.0, y: 1.0, z: 0.0),
-        rotation: Quat.identity(), direction: d, filter: glassOnly));
+    Seen missed = Seen.ofShape(answer: system.castShape(shape: ball, position: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0),
+        rotation: F32Quat.identity(), direction: d, filter: glassOnly));
     run.check(name: "query: a swept shape meets only the layers its filter takes", ok: !missed.hit,
         why: "it hit at ${missed.fraction}");
 
     // A plank 2 m long, along Z unturned and along X turned a quarter about Y: turned, its end meets the cube sooner.
-    Shape plank = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.1, y: 0.1, z: 1.0)));
-    Seen along = Seen.ofShape(answer: system.castShape(shape: plank, position: Vec3.of(x: 0.0, y: 1.0, z: 0.0),
-        rotation: Quat.identity(), direction: d, filter: all));
-    Seen turned = Seen.ofShape(answer: system.castShape(shape: plank, position: Vec3.of(x: 0.0, y: 1.0, z: 0.0),
-        rotation: Quat.fromAxisAngle(axis: Vec3.of(x: 0.0, y: 1.0, z: 0.0), rad: 1.5707964), direction: d, filter: all));
+    Shape plank = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.1, y: 0.1, z: 1.0)));
+    Seen along = Seen.ofShape(answer: system.castShape(shape: plank, position: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0),
+        rotation: F32Quat.identity(), direction: d, filter: all));
+    Seen turned = Seen.ofShape(answer: system.castShape(shape: plank, position: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), rad: 1.5707964), direction: d, filter: all));
     run.check(name: "query: a swept shape is turned as asked",
         ok: along.hit && turned.hit && near(a: along.fraction, b: 0.12, within: 0.0005)
             && near(a: turned.fraction, b: 0.075, within: 0.0005),
         why: "unturned at ${along.fraction}, turned at ${turned.fraction}");
 
     // Its centre 0.3 m inside the first cube's near face: out of it by that face is 0.8 m, the shallowest way out.
-    Optional<ShapeHit> overlap = system.castShape(shape: ball, position: Vec3.of(x: 2.8, y: 1.0, z: 0.0),
-        rotation: Quat.identity(), direction: d, filter: all);
+    Optional<ShapeHit> overlap = system.castShape(shape: ball, position: F32Vec3.of(x: 2.8, y: 1.0, z: 0.0),
+        rotation: F32Quat.identity(), direction: d, filter: all);
     float32 depth = 0.0;
     Seen o = Seen.ofShape(answer: overlap);
     match (overlap) {
@@ -273,8 +273,8 @@ fn void shapeCastCases(ref Run run) {
     // The point is on the body, its face the shallowest way out; the sphere's own deepest point is at x 3.3.
     run.check(name: "query: a shape swept from inside a body meets it at once, as deep as it is in, the normal its way out",
         ok: o.hit && o.body.equals(other: first) && o.fraction == 0.0 && near(a: depth, b: 0.8, within: 0.01)
-            && nearVec3(a: o.normal, b: Vec3.of(x: -1.0, y: 0.0, z: 0.0), within: 0.01)
-            && nearVec3(a: o.point, b: Vec3.of(x: 2.5, y: 1.0, z: 0.0), within: 0.01),
+            && nearVec3(a: o.normal, b: F32Vec3.of(x: -1.0, y: 0.0, z: 0.0), within: 0.01)
+            && nearVec3(a: o.point, b: F32Vec3.of(x: 2.5, y: 1.0, z: 0.0), within: 0.01),
         why: "hit ${o.hit}, fraction ${o.fraction}, depth ${depth}, normal (${o.normal.x}, ${o.normal.y}, ${o.normal.z}), point x ${o.point.x}");
 }
 

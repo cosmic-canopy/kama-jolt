@@ -15,17 +15,17 @@ leg. Not published.
 Everything is `import { jolt::… }`. Units are Jolt's: metres, seconds, kilograms and radians, +Y up.
 
 ```kama fragment
-import { std::math::Vec3, std::math::Quat, jolt::PhysicsSystem, jolt::PhysicsSettings, jolt::Layers, jolt::Shape,
+import { std::math::F32Vec3, std::math::F32Quat, jolt::PhysicsSystem, jolt::PhysicsSettings, jolt::Layers, jolt::Shape,
          jolt::BodyCreationSettings, jolt::MotionType, jolt::BodyId };
 
 Layers layers = Layers.movingAndStatic();
 PhysicsSystem system = …PhysicsSystem.create(settings: PhysicsSettings.defaults(), layers: layers)…;
 Shape ball = …Shape.sphere(radius: 0.5)…;
-BodyCreationSettings s = BodyCreationSettings.of(position: Vec3.of(x: 0.0, y: 10.0, z: 0.0),
-    rotation: Quat.identity(), motionType: MotionType::Dynamic, objectLayer: 1);
+BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.of(x: 0.0, y: 10.0, z: 0.0),
+    rotation: F32Quat.identity(), motionType: MotionType::Dynamic, objectLayer: 1);
 BodyId b = …system.addBody(shape: ball, settings: s)…;
 StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
-Vec3 p = system.position(body: b);
+F32Vec3 p = system.position(body: b);
 ```
 
 Each `…` is a `Result` the program unwraps; what each refuses is below.
@@ -80,7 +80,7 @@ a shape may be dropped once they are made, and one shape may serve any number.
 
 | | refuses, as `ShapeFailed` |
 |---|---|
-| `ctor Result<Shape, PhysicsError> box(Vec3 halfExtent)` | a half extent not above 0.05 m on every axis, Jolt's convex radius, or not finite |
+| `ctor Result<Shape, PhysicsError> box(F32Vec3 halfExtent)` | a half extent not above 0.05 m on every axis, Jolt's convex radius, or not finite |
 | `ctor Result<Shape, PhysicsError> sphere(float32 radius)` | a radius not above 0, or not finite |
 | `ctor Result<Shape, PhysicsError> capsule(float32 halfHeightOfCylinder, float32 radius)` | either not above 0, or not finite: a capsule of no height is a sphere, which `sphere` makes |
 
@@ -106,7 +106,7 @@ A character is Jolt's `CharacterVirtual`: a shape the program moves by setting i
 it meets, walks up steps and stands on ground, and is not a body, so the simulation never moves it. The system owns its
 characters as it owns its bodies, and hands out a `CharacterId` for each.
 
-- **`fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, Vec3 position, Quat
+- **`fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, F32Vec3 position, F32Quat
   rotation, uint32 objectLayer)`** makes one. It collides as `objectLayer`'s row of the system's `Layers` says; a layer
   the system does not have panics. Nothing else is refused.
 - **`fn Result<CharacterId, PhysicsError> addCharacterWithInnerBody(…, const ref Shape innerBodyShape, uint32
@@ -155,10 +155,10 @@ other: its cost grows with the square of their number.
 A query asks what is in the way: a ray, or a shape swept along a path. It answers the closest body it meets, if any,
 of those its `QueryFilter` takes, where the bodies are now. A character is met only through its inner body.
 
-- **`fn Optional<RayHit> castRay(Vec3 origin, Vec3 direction, const ref QueryFilter filter)`**: a ray as long as
+- **`fn Optional<RayHit> castRay(F32Vec3 origin, F32Vec3 direction, const ref QueryFilter filter)`**: a ray as long as
   `direction`, Jolt's `CastRay` with its default settings: a face is met only from its front, and a ray that starts
   inside a convex body meets it at once, at fraction 0.
-- **`fn Optional<ShapeHit> castShape(const ref Shape shape, Vec3 position, Quat rotation, Vec3 direction, const ref
+- **`fn Optional<ShapeHit> castShape(const ref Shape shape, F32Vec3 position, F32Quat rotation, F32Vec3 direction, const ref
   QueryFilter filter)`**: `shape` placed at `position`, turned by `rotation`, swept along `direction`, Jolt's
   `CastShape` with its default settings, back faces ignored, but for one: a shape that starts inside a body answers
   fraction 0, the deepest point and its depth, so a program can push it out.
@@ -180,7 +180,7 @@ however often. A layer the system does not have panics, at the query.
 ```kama fragment
 QueryFilter aim = QueryFilter.asLayer(objectLayer: 1);
 aim.ignore(body: system.characterInnerBody(character: player));
-Optional<RayHit> hit = system.castRay(origin: eye, direction: Vec3.of(x: 0.0, y: 0.0, z: -100.0), filter: aim);
+Optional<RayHit> hit = system.castRay(origin: eye, direction: F32Vec3.of(x: 0.0, y: 0.0, z: -100.0), filter: aim);
 ```
 
 ## Stepping

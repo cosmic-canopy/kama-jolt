@@ -6,7 +6,7 @@
   "repository": "https://github.com/cosmic-canopy/kama-jolt",
   "keywords": ["physics", "jolt", "rigid-body", "collision", "character"],
   "kind": "library",
-  "kama": ">=0.9.1111",
+  "kama": ">=0.9.1113",
   "publish": {
     "exclude": [
       ".claude/", "AGENTS.md", "AGENTS.package.md", "AGENTS.jolt.md", "CLAUDE.md", "KAMA_GAPS.md", "tools/"

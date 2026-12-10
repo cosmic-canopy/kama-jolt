@@ -7,8 +7,8 @@
 
 import {
     core::println,
-    std::math::Vec3,
-    std::math::Quat,
+    std::math::F32Vec3,
+    std::math::F32Quat,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
     jolt::Layers,
@@ -83,7 +83,7 @@ fn void addInner(ref PhysicsSystem system, uint32 objectLayer, uint32 innerLayer
     Shape capsule = walkerShape();
     Shape inner = makeShape(r: Shape.capsule(halfHeightOfCylinder: 0.54, radius: 0.27));
     Result<CharacterId, PhysicsError> r = system.addCharacterWithInnerBody(shape: capsule, settings: walkerSettings(),
-        position: Vec3.of(x: 0.0, y: 0.0, z: 0.0), rotation: Quat.identity(), objectLayer: objectLayer,
+        position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), rotation: F32Quat.identity(), objectLayer: objectLayer,
         innerBodyShape: inner, innerBodyLayer: innerLayer);
 }
 
@@ -107,16 +107,16 @@ fn uint8 runMisuse(const ref string name) {
     }
     if (name == "body-layer") {
         PhysicsSystem system = twoLayers();
-        Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
-        BodyCreationSettings s = BodyCreationSettings.of(position: Vec3.of(x: 0.0, y: 0.0, z: 0.0),
-            rotation: Quat.identity(), motionType: MotionType::Dynamic, objectLayer: 2);
+        Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+        BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: F32Quat.identity(), motionType: MotionType::Dynamic, objectLayer: 2);
         Result<BodyId, PhysicsError> r = system.addBody(shape: cube, settings: s);
     }
     if (name == "character-layer") {
         PhysicsSystem system = twoLayers();
         Shape capsule = walkerShape();
-        CharacterId c = system.addCharacter(shape: capsule, settings: walkerSettings(), position: Vec3.of(x: 0.0, y: 0.0, z: 0.0),
-            rotation: Quat.identity(), objectLayer: 2);
+        CharacterId c = system.addCharacter(shape: capsule, settings: walkerSettings(), position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: F32Quat.identity(), objectLayer: 2);
     }
     if (name == "character-with-inner-body-layer") {
         PhysicsSystem system = twoLayers();
@@ -129,28 +129,28 @@ fn uint8 runMisuse(const ref string name) {
     if (name == "character-removed") {
         // The middle one of three, so its id falls between two the system still holds.
         PhysicsSystem system = twoLayers();
-        CharacterId a = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-        CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 2.0, y: 0.0, z: 0.0));
-        CharacterId b = addWalker(system: ref system, at: Vec3.of(x: 4.0, y: 0.0, z: 0.0));
+        CharacterId a = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+        CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0));
+        CharacterId b = addWalker(system: ref system, at: F32Vec3.of(x: 4.0, y: 0.0, z: 0.0));
         system.removeCharacter(character: c);
-        Vec3 p = system.characterPosition(character: c);
+        F32Vec3 p = system.characterPosition(character: c);
     }
     if (name == "character-of-another-system") {
         PhysicsSystem one = twoLayers();
         PhysicsSystem two = twoLayers();
-        CharacterId a = addWalker(system: ref one, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-        CharacterId b = addWalker(system: ref one, at: Vec3.of(x: 2.0, y: 0.0, z: 0.0));
-        CharacterId other = addWalker(system: ref two, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+        CharacterId a = addWalker(system: ref one, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+        CharacterId b = addWalker(system: ref one, at: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0));
+        CharacterId other = addWalker(system: ref two, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
         two.updateCharacter(character: b, deltaTime: 1.0 / 60.0);
     }
     if (name == "character-invalid") {
         PhysicsSystem system = twoLayers();
-        CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-        system.setCharacterLinearVelocity(character: CharacterId.invalid(), velocity: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+        CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+        system.setCharacterLinearVelocity(character: CharacterId.invalid(), velocity: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
     }
     if (name == "query-as-layer") {
         PhysicsSystem system = twoLayers();
-        Optional<RayHit> h = system.castRay(origin: Vec3.of(x: 0.0, y: 0.0, z: 0.0), direction: Vec3.of(x: 1.0, y: 0.0, z: 0.0),
+        Optional<RayHit> h = system.castRay(origin: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), direction: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0),
             filter: QueryFilter.asLayer(objectLayer: 2));
     }
     if (name == "query-layer-set") {
@@ -161,8 +161,8 @@ fn uint8 runMisuse(const ref string name) {
         set.include(objectLayer: 0);
         QueryFilter f = QueryFilter.ofLayers(layers: give set);
         Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
-        Optional<ShapeHit> h = system.castShape(shape: ball, position: Vec3.of(x: 0.0, y: 0.0, z: 0.0),
-            rotation: Quat.identity(), direction: Vec3.of(x: 1.0, y: 0.0, z: 0.0), filter: f);
+        Optional<ShapeHit> h = system.castShape(shape: ball, position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: F32Quat.identity(), direction: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0), filter: f);
     }
     println(s: "jolt misuse ${name}: returned, which no misuse may");
     return 3;

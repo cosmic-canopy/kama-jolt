@@ -19,8 +19,8 @@
 // type registry are the process's, and tearing them down under a second live system would break it.
 
 import {
-    std::math::Vec3,
-    std::math::Quat,
+    std::math::F32Vec3,
+    std::math::F32Quat,
     std::collections::DynamicArray,
     PhysicsError,
     BodyId,
@@ -232,32 +232,32 @@ type resource PhysicsSystem {
     public unsafe const fn int32 concurrency() { return jolt_seam_concurrency(jobSystem: this.jobs); }
 
     // A body's state, as of the last step.
-    public unsafe const fn Vec3 position(BodyId body)
+    public unsafe const fn F32Vec3 position(BodyId body)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_BodyInterface_GetPosition(bodyInterface: this.bodies, bodyId: body.raw(), result: addr(of: v));
-        return Vec3.of(x: v.x, y: v.y, z: v.z);
+        return F32Vec3.of(x: v.x, y: v.y, z: v.z);
     }
 
-    public unsafe const fn Quat rotation(BodyId body)
+    public unsafe const fn F32Quat rotation(BodyId body)
     {
         JPH_Quat q = JPH_Quat.zero();
         JPH_BodyInterface_GetRotation(bodyInterface: this.bodies, bodyId: body.raw(), result: addr(of: q));
-        return Quat.of(x: q.x, y: q.y, z: q.z, w: q.w);
+        return F32Quat.of(x: q.x, y: q.y, z: q.z, w: q.w);
     }
 
-    public unsafe const fn Vec3 linearVelocity(BodyId body)
+    public unsafe const fn F32Vec3 linearVelocity(BodyId body)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_BodyInterface_GetLinearVelocity(bodyInterface: this.bodies, bodyID: body.raw(), velocity: addr(of: v));
-        return Vec3.of(x: v.x, y: v.y, z: v.z);
+        return F32Vec3.of(x: v.x, y: v.y, z: v.z);
     }
 
-    public unsafe const fn Vec3 angularVelocity(BodyId body)
+    public unsafe const fn F32Vec3 angularVelocity(BodyId body)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_BodyInterface_GetAngularVelocity(bodyInterface: this.bodies, bodyId: body.raw(), angularVelocity: addr(of: v));
-        return Vec3.of(x: v.x, y: v.y, z: v.z);
+        return F32Vec3.of(x: v.x, y: v.y, z: v.z);
     }
 
     // Whether Jolt is simulating `body`: a moving body comes to rest and sleeps, and a static one is never active.
@@ -271,8 +271,8 @@ type resource PhysicsSystem {
     // Makes a character of `shape` at `position`, turned by `rotation`, which moves as `objectLayer`: the system's
     // `Layers` decide what it meets, as they do for a body of that layer. It has no inner body, so nothing in the
     // simulation sees it. It meets every other character of this system.
-    public unsafe fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, Vec3 position,
-        Quat rotation, uint32 objectLayer)
+    public unsafe fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, F32Vec3 position,
+        F32Quat rotation, uint32 objectLayer)
     {
         if (objectLayer >= this.layerCount) { panic(msg: "PhysicsSystem.addCharacter: no such object layer"); }
         UnsafePtr ch = this.makeCharacter(shape: shape.raw(), settings: settings, position: position, rotation: rotation,
@@ -285,7 +285,7 @@ type resource PhysicsSystem {
     // contacts meet it. The character's own moves pass through it. `BodyLimit` when the system holds its `maxBodies`
     // already, since the inner body is one of them: Jolt would make the character without it.
     public unsafe fn Result<CharacterId, PhysicsError> addCharacterWithInnerBody(const ref Shape shape,
-        CharacterVirtualSettings settings, Vec3 position, Quat rotation, uint32 objectLayer, const ref Shape innerBodyShape,
+        CharacterVirtualSettings settings, F32Vec3 position, F32Quat rotation, uint32 objectLayer, const ref Shape innerBodyShape,
         uint32 innerBodyLayer)
     {
         if (objectLayer >= this.layerCount || innerBodyLayer >= this.layerCount) {
@@ -342,14 +342,14 @@ type resource PhysicsSystem {
     }
 
     // A character's state. Its position is where its shape is, less `shapeOffset`.
-    public unsafe const fn Vec3 characterPosition(CharacterId character)
+    public unsafe const fn F32Vec3 characterPosition(CharacterId character)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_CharacterVirtual_GetPosition(character: this.characterAt(character: character), position: addr(of: v));
         return fromJolt(v: v);
     }
 
-    public unsafe fn void setCharacterPosition(CharacterId character, Vec3 position)
+    public unsafe fn void setCharacterPosition(CharacterId character, F32Vec3 position)
     {
         JPH_Vec3 v = toJolt(v: position);
         JPH_CharacterVirtual_SetPosition(character: this.characterAt(character: character), position: addr(of: v));
@@ -366,14 +366,14 @@ type resource PhysicsSystem {
             bodyFilter: null, shapeFilter: null);
     }
 
-    public unsafe const fn Quat characterRotation(CharacterId character)
+    public unsafe const fn F32Quat characterRotation(CharacterId character)
     {
         JPH_Quat q = JPH_Quat.zero();
         JPH_CharacterVirtual_GetRotation(character: this.characterAt(character: character), rotation: addr(of: q));
-        return Quat.of(x: q.x, y: q.y, z: q.z, w: q.w);
+        return F32Quat.of(x: q.x, y: q.y, z: q.z, w: q.w);
     }
 
-    public unsafe fn void setCharacterRotation(CharacterId character, Quat rotation)
+    public unsafe fn void setCharacterRotation(CharacterId character, F32Quat rotation)
     {
         JPH_Quat q = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
         JPH_CharacterVirtual_SetRotation(character: this.characterAt(character: character), rotation: addr(of: q));
@@ -382,14 +382,14 @@ type resource PhysicsSystem {
     // The velocity it moves by at its next update, as it was set: an update moves the character and leaves its velocity
     // alone, a wall it walked into or ground it landed on included, so gravity and stopping are the program's to apply.
     // Only `extendedUpdateCharacter` changes it, on steep ground, taking away what pushes into a slope too steep to stand on.
-    public unsafe const fn Vec3 characterLinearVelocity(CharacterId character)
+    public unsafe const fn F32Vec3 characterLinearVelocity(CharacterId character)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_CharacterVirtual_GetLinearVelocity(character: this.characterAt(character: character), velocity: addr(of: v));
         return fromJolt(v: v);
     }
 
-    public unsafe fn void setCharacterLinearVelocity(CharacterId character, Vec3 velocity)
+    public unsafe fn void setCharacterLinearVelocity(CharacterId character, F32Vec3 velocity)
     {
         JPH_Vec3 v = toJolt(v: velocity);
         JPH_CharacterVirtual_SetLinearVelocity(character: this.characterAt(character: character), velocity: addr(of: v));
@@ -407,14 +407,14 @@ type resource PhysicsSystem {
         };
     }
 
-    public unsafe const fn Vec3 characterGroundPosition(CharacterId character)
+    public unsafe const fn F32Vec3 characterGroundPosition(CharacterId character)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_CharacterBase_GetGroundPosition(character: this.characterAt(character: character), position: addr(of: v));
         return fromJolt(v: v);
     }
 
-    public unsafe const fn Vec3 characterGroundNormal(CharacterId character)
+    public unsafe const fn F32Vec3 characterGroundNormal(CharacterId character)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_CharacterBase_GetGroundNormal(character: this.characterAt(character: character), normal: addr(of: v));
@@ -422,7 +422,7 @@ type resource PhysicsSystem {
     }
 
     // The velocity of the ground where it stands, as of its last update.
-    public unsafe const fn Vec3 characterGroundVelocity(CharacterId character)
+    public unsafe const fn F32Vec3 characterGroundVelocity(CharacterId character)
     {
         JPH_Vec3 v = JPH_Vec3.zero();
         JPH_CharacterBase_GetGroundVelocity(character: this.characterAt(character: character), velocity: addr(of: v));
@@ -461,7 +461,7 @@ type resource PhysicsSystem {
     // The closest body a ray from `origin` along `direction` meets, the ray as long as `direction`, of those `filter`
     // takes: Jolt's `NarrowPhaseQuery::CastRay` with its default settings, so a ray meets a face only from the front, and
     // one starting inside a convex body meets it at once, at fraction 0. A character is met only by its inner body.
-    public unsafe const fn Optional<RayHit> castRay(Vec3 origin, Vec3 direction, const ref QueryFilter filter)
+    public unsafe const fn Optional<RayHit> castRay(F32Vec3 origin, F32Vec3 direction, const ref QueryFilter filter)
     {
         jolt_seam_filter f = filter.native(layerCount: this.layerCount);
         JPH_Vec3 o = toJolt(v: origin);
@@ -480,7 +480,7 @@ type resource PhysicsSystem {
     // `filter` takes: Jolt's `NarrowPhaseQuery::CastShape` with its default settings, back faces ignored, but for one: a
     // shape that starts inside a body answers fraction 0 with the deepest point and its depth, so a program can push it
     // out, as Unreal's sweep answers a start in penetration.
-    public unsafe const fn Optional<ShapeHit> castShape(const ref Shape shape, Vec3 position, Quat rotation, Vec3 direction,
+    public unsafe const fn Optional<ShapeHit> castShape(const ref Shape shape, F32Vec3 position, F32Quat rotation, F32Vec3 direction,
         const ref QueryFilter filter)
     {
         jolt_seam_filter f = filter.native(layerCount: this.layerCount);
@@ -498,7 +498,7 @@ type resource PhysicsSystem {
             point: fromJolt(v: h.point), normal: fromJolt(v: h.normal), penetrationDepth: h.penetrationDepth));
     }
 
-    unsafe fn UnsafePtr makeCharacter(UnsafeConstPtr shape, CharacterVirtualSettings settings, Vec3 position, Quat rotation,
+    unsafe fn UnsafePtr makeCharacter(UnsafeConstPtr shape, CharacterVirtualSettings settings, F32Vec3 position, F32Quat rotation,
         UnsafeConstPtr innerShape, uint32 innerLayer)
     {
         if (this.nextCharacter == 0xFFFFFFFF) { panic(msg: "PhysicsSystem: every character id has been given out"); }
@@ -579,9 +579,9 @@ type value Held {
     public ctor of(usize handle, uint32 id, uint32 layer) { this.handle = handle; this.id = id; this.layer = layer; }
 }
 
-fn JPH_Vec3 toJolt(Vec3 v) { return JPH_Vec3.of(x: v.x, y: v.y, z: v.z); }
+fn JPH_Vec3 toJolt(F32Vec3 v) { return JPH_Vec3.of(x: v.x, y: v.y, z: v.z); }
 
-fn Vec3 fromJolt(JPH_Vec3 v) { return Vec3.of(x: v.x, y: v.y, z: v.z); }
+fn F32Vec3 fromJolt(JPH_Vec3 v) { return F32Vec3.of(x: v.x, y: v.y, z: v.z); }
 
 fn JPH_BackFaceMode joltBackFace(BackFaceMode m)
 {

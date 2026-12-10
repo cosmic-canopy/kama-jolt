@@ -4,8 +4,8 @@
 // stands, its update, then the system's step.
 
 import {
-    std::math::Vec3,
-    std::math::Quat,
+    std::math::F32Vec3,
+    std::math::F32Quat,
     std::collections::DynamicArray,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
@@ -37,9 +37,9 @@ comptime float32 WALKER_RADIUS = 0.3;
 
 fn CharacterVirtualSettings walkerSettings() {
     CharacterVirtualSettings s = CharacterVirtualSettings.defaults();
-    s.shapeOffset = Vec3.of(x: 0.0, y: 0.9, z: 0.0);
+    s.shapeOffset = F32Vec3.of(x: 0.0, y: 0.9, z: 0.0);
     // Only contacts on its lower half sphere hold it up, as Jolt's samples stand theirs.
-    s.supportingVolumeNormal = Vec3.of(x: 0.0, y: 1.0, z: 0.0);
+    s.supportingVolumeNormal = F32Vec3.of(x: 0.0, y: 1.0, z: 0.0);
     s.supportingVolumeConstant = -0.3;
     s.maxSlopeAngle = 0.7853982;   // 45 degrees
     return s;
@@ -47,25 +47,25 @@ fn CharacterVirtualSettings walkerSettings() {
 
 fn Shape walkerShape() { return makeShape(r: Shape.capsule(halfHeightOfCylinder: 0.6, radius: 0.3)); }
 
-fn CharacterId addWalker(ref PhysicsSystem system, Vec3 at) {
+fn CharacterId addWalker(ref PhysicsSystem system, F32Vec3 at) {
     Shape capsule = walkerShape();
-    return system.addCharacter(shape: capsule, settings: walkerSettings(), position: at, rotation: Quat.identity(),
+    return system.addCharacter(shape: capsule, settings: walkerSettings(), position: at, rotation: F32Quat.identity(),
         objectLayer: 1);
 }
 
 // A walker with an inner body, a capsule nine tenths its size in layer 1, as Jolt's determinism scene makes its own.
-fn CharacterId addSolidWalker(ref PhysicsSystem system, Vec3 at) {
+fn CharacterId addSolidWalker(ref PhysicsSystem system, F32Vec3 at) {
     Shape capsule = walkerShape();
     Shape inner = makeShape(r: Shape.capsule(halfHeightOfCylinder: 0.54, radius: 0.27));
     Result<CharacterId, PhysicsError> r = system.addCharacterWithInnerBody(shape: capsule, settings: walkerSettings(),
-        position: at, rotation: Quat.identity(), objectLayer: 1, innerBodyShape: inner, innerBodyLayer: 1);
+        position: at, rotation: F32Quat.identity(), objectLayer: 1, innerBodyShape: inner, innerBodyLayer: 1);
     match (r) {
         case Ok(value: c): { return c; }
         case Err(error: e): { panic(msg: "a walker with an inner body the tests need was refused"); }
     };
 }
 
-fn BodyId addBox(ref PhysicsSystem system, Vec3 half, Vec3 at, Quat turned, uint32 layer) {
+fn BodyId addBox(ref PhysicsSystem system, F32Vec3 half, F32Vec3 at, F32Quat turned, uint32 layer) {
     Shape slab = makeShape(r: Shape.box(halfExtent: half));
     BodyCreationSettings s = BodyCreationSettings.of(position: at, rotation: turned, motionType: MotionType::Static,
         objectLayer: layer);
@@ -74,14 +74,14 @@ fn BodyId addBox(ref PhysicsSystem system, Vec3 half, Vec3 at, Quat turned, uint
 
 // A floor whose top is at y = 0.
 fn BodyId addFloor(ref PhysicsSystem system) {
-    return addBox(system: ref system, half: Vec3.of(x: 20.0, y: 0.5, z: 20.0), at: Vec3.of(x: 0.0, y: -0.5, z: 0.0),
-        turned: Quat.identity(), layer: 0);
+    return addBox(system: ref system, half: F32Vec3.of(x: 20.0, y: 0.5, z: 20.0), at: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0),
+        turned: F32Quat.identity(), layer: 0);
 }
 
 // A wall whose face is at x = 2, from the floor up.
 fn BodyId addWall(ref PhysicsSystem system, uint32 layer) {
-    return addBox(system: ref system, half: Vec3.of(x: 0.25, y: 2.0, z: 5.0), at: Vec3.of(x: 2.25, y: 2.0, z: 0.0),
-        turned: Quat.identity(), layer: layer);
+    return addBox(system: ref system, half: F32Vec3.of(x: 0.25, y: 2.0, z: 5.0), at: F32Vec3.of(x: 2.25, y: 2.0, z: 0.0),
+        turned: F32Quat.identity(), layer: layer);
 }
 
 fn PhysicsSystem freshSystem() {
@@ -91,18 +91,18 @@ fn PhysicsSystem freshSystem() {
 
 // `c`'s velocity for a step walking at `walk`'s horizontal part, as Jolt's scene sets it: gravity kept while it is off
 // the ground and dropped once it stands.
-fn void setWalk(ref PhysicsSystem system, CharacterId c, Vec3 walk) {
+fn void setWalk(ref PhysicsSystem system, CharacterId c, F32Vec3 walk) {
     float32 dt = 1.0 / 60.0;
-    Vec3 v = system.characterLinearVelocity(character: c);
+    F32Vec3 v = system.characterLinearVelocity(character: c);
     GroundState g = system.characterGroundState(character: c);
     float32 vy = v.y;
     if (g == GroundState::OnGround && vy < 0.1) { vy = 0.0; }
     vy = vy - 9.81 * dt;
-    system.setCharacterLinearVelocity(character: c, velocity: Vec3.of(x: walk.x, y: vy, z: walk.z));
+    system.setCharacterLinearVelocity(character: c, velocity: F32Vec3.of(x: walk.x, y: vy, z: walk.z));
 }
 
 // `c`'s velocity for a step, then its update: run for each character before the system's step.
-fn void driveCharacter(ref PhysicsSystem system, CharacterId c, Vec3 walk, bool extended) {
+fn void driveCharacter(ref PhysicsSystem system, CharacterId c, F32Vec3 walk, bool extended) {
     float32 dt = 1.0 / 60.0;
     setWalk(system: ref system, c: c, walk: walk);
     if (extended) {
@@ -113,7 +113,7 @@ fn void driveCharacter(ref PhysicsSystem system, CharacterId c, Vec3 walk, bool 
 }
 
 // One step of `c` walking, its extended update given `settings`.
-fn void strideWith(ref PhysicsSystem system, CharacterId c, Vec3 walk, ExtendedUpdateSettings settings) {
+fn void strideWith(ref PhysicsSystem system, CharacterId c, F32Vec3 walk, ExtendedUpdateSettings settings) {
     float32 dt = 1.0 / 60.0;
     setWalk(system: ref system, c: c, walk: walk);
     system.extendedUpdateCharacter(character: c, deltaTime: dt, settings: settings);
@@ -121,12 +121,12 @@ fn void strideWith(ref PhysicsSystem system, CharacterId c, Vec3 walk, ExtendedU
 }
 
 // One step of `c` walking at `walk`'s horizontal part.
-fn void strideOnce(ref PhysicsSystem system, CharacterId c, Vec3 walk, bool extended) {
+fn void strideOnce(ref PhysicsSystem system, CharacterId c, F32Vec3 walk, bool extended) {
     driveCharacter(system: ref system, c: c, walk: walk, extended: extended);
     StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
 }
 
-fn void walkFor(ref PhysicsSystem system, CharacterId c, Vec3 walk, int32 steps, bool extended) {
+fn void walkFor(ref PhysicsSystem system, CharacterId c, F32Vec3 walk, int32 steps, bool extended) {
     for (int32 i = 0; i < steps; i = i + 1) { strideOnce(system: ref system, c: c, walk: walk, extended: extended); }
 }
 
@@ -139,7 +139,7 @@ fn uint32 groundCode(GroundState g) {
     };
 }
 
-fn bool nearVec(Vec3 a, Vec3 b, float32 within) {
+fn bool nearVec(F32Vec3 a, F32Vec3 b, float32 within) {
     return near(a: a.x, b: b.x, within: within) && near(a: a.y, b: b.y, within: within)
         && near(a: a.z, b: b.z, within: within);
 }
@@ -183,11 +183,11 @@ fn void capsuleCases(ref Run run) {
 fn void defaultCases(ref Run run) {
     CharacterVirtualSettings d = CharacterVirtualSettings.defaults();
     run.check(name: "character: the defaults' up is Jolt's +Y, and its shape sits at the character",
-        ok: nearVec(a: d.up, b: Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.0)
-            && nearVec(a: d.shapeOffset, b: Vec3.of(x: 0.0, y: 0.0, z: 0.0), within: 0.0),
+        ok: nearVec(a: d.up, b: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.0)
+            && nearVec(a: d.shapeOffset, b: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), within: 0.0),
         why: "up (${d.up.x}, ${d.up.y}, ${d.up.z}), offset (${d.shapeOffset.x}, ${d.shapeOffset.y}, ${d.shapeOffset.z})");
     run.check(name: "character: the defaults' supporting volume is Jolt's, everything below a plane 1e10 up",
-        ok: nearVec(a: d.supportingVolumeNormal, b: Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.0)
+        ok: nearVec(a: d.supportingVolumeNormal, b: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.0)
             && d.supportingVolumeConstant == -10000000000.0,
         why: "the constant is ${d.supportingVolumeConstant}");
     run.check(name: "character: the defaults' maximum slope is Jolt's 50 degrees",
@@ -204,9 +204,9 @@ fn void defaultCases(ref Run run) {
         why: "padding ${d.characterPadding}, hits ${d.maxNumHits}, iterations ${d.maxCollisionIterations} and ${d.maxConstraintIterations}");
     ExtendedUpdateSettings u = ExtendedUpdateSettings.defaults();
     run.check(name: "character: the extended update's defaults are Jolt's: 0.5 m down to the floor, 0.4 m up a step",
-        ok: nearVec(a: u.stickToFloorStepDown, b: Vec3.of(x: 0.0, y: -0.5, z: 0.0), within: 0.0)
-            && nearVec(a: u.walkStairsStepUp, b: Vec3.of(x: 0.0, y: 0.4, z: 0.0), within: 0.0)
-            && nearVec(a: u.walkStairsStepDownExtra, b: Vec3.of(x: 0.0, y: 0.0, z: 0.0), within: 0.0),
+        ok: nearVec(a: u.stickToFloorStepDown, b: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), within: 0.0)
+            && nearVec(a: u.walkStairsStepUp, b: F32Vec3.of(x: 0.0, y: 0.4, z: 0.0), within: 0.0)
+            && nearVec(a: u.walkStairsStepDownExtra, b: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), within: 0.0),
         why: "down ${u.stickToFloorStepDown.y}, up ${u.walkStairsStepUp.y}");
     run.check(name: "character: the extended update's stair tests are Jolt's: 0.02 m, 0.15 m and cos 75 degrees",
         ok: near(a: u.walkStairsMinStepForward, b: 0.02, within: 0.0) && near(a: u.walkStairsStepForwardTest, b: 0.15, within: 0.0)
@@ -216,24 +216,24 @@ fn void defaultCases(ref Run run) {
 
 fn void idCases(ref Run run) {
     PhysicsSystem system = freshSystem();
-    CharacterId a = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-    CharacterId b = addWalker(system: ref system, at: Vec3.of(x: 3.0, y: 0.0, z: 0.0));
+    CharacterId a = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    CharacterId b = addWalker(system: ref system, at: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0));
     uint32 ra = a.raw();
     uint32 rb = b.raw();
     run.check(name: "character: a system numbers its characters 1, 2… in the order made", ok: ra == 1 && rb == 2,
         why: "they are ${ra} and ${rb}");
     system.removeCharacter(character: a);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 6.0, y: 0.0, z: 0.0));
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 6.0, y: 0.0, z: 0.0));
     uint32 rc = c.raw();
     isize n = system.characterCount();
     run.check(name: "character: a removed character's number is never given again", ok: rc == 3 && n == 2,
         why: "the next is ${rc}, with ${n} held");
-    Vec3 pb = system.characterPosition(character: b);
-    Vec3 pc = system.characterPosition(character: c);
+    F32Vec3 pb = system.characterPosition(character: b);
+    F32Vec3 pc = system.characterPosition(character: c);
     run.check(name: "character: removing one leaves the others where they were, each found by its id",
         ok: pb.x == 3.0 && pc.x == 6.0, why: "they are at ${pb.x} and ${pc.x}");
     PhysicsSystem other = freshSystem();
-    CharacterId first = addWalker(system: ref other, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    CharacterId first = addWalker(system: ref other, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
     uint32 rf = first.raw();
     run.check(name: "character: each system numbers its own from 1, whatever another has made", ok: rf == 1,
         why: "it is ${rf}");
@@ -243,37 +243,37 @@ fn void idCases(ref Run run) {
 
 fn void placeCases(ref Run run) {
     PhysicsSystem system = freshSystem();
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 1.0, y: 2.0, z: 3.0));
-    Vec3 p = system.characterPosition(character: c);
-    run.check(name: "character: it is made where it is asked", ok: nearVec(a: p, b: Vec3.of(x: 1.0, y: 2.0, z: 3.0), within: 0.0),
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 1.0, y: 2.0, z: 3.0));
+    F32Vec3 p = system.characterPosition(character: c);
+    run.check(name: "character: it is made where it is asked", ok: nearVec(a: p, b: F32Vec3.of(x: 1.0, y: 2.0, z: 3.0), within: 0.0),
         why: "it is at (${p.x}, ${p.y}, ${p.z})");
-    system.setCharacterPosition(character: c, position: Vec3.of(x: -4.0, y: 5.0, z: 6.0));
-    Vec3 q = system.characterPosition(character: c);
-    run.check(name: "character: a position set is read back", ok: nearVec(a: q, b: Vec3.of(x: -4.0, y: 5.0, z: 6.0), within: 0.0),
+    system.setCharacterPosition(character: c, position: F32Vec3.of(x: -4.0, y: 5.0, z: 6.0));
+    F32Vec3 q = system.characterPosition(character: c);
+    run.check(name: "character: a position set is read back", ok: nearVec(a: q, b: F32Vec3.of(x: -4.0, y: 5.0, z: 6.0), within: 0.0),
         why: "it is at (${q.x}, ${q.y}, ${q.z})");
-    Quat turned = Quat.fromAxisAngle(axis: Vec3.of(x: 0.0, y: 1.0, z: 0.0), rad: 0.5);
+    F32Quat turned = F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), rad: 0.5);
     system.setCharacterRotation(character: c, rotation: turned);
-    Quat r = system.characterRotation(character: c);
+    F32Quat r = system.characterRotation(character: c);
     run.check(name: "character: a rotation set is read back",
         ok: near(a: r.x, b: turned.x, within: 0.000001) && near(a: r.y, b: turned.y, within: 0.000001)
             && near(a: r.z, b: turned.z, within: 0.000001) && near(a: r.w, b: turned.w, within: 0.000001),
         why: "it is (${r.x}, ${r.y}, ${r.z}, ${r.w})");
-    system.setCharacterLinearVelocity(character: c, velocity: Vec3.of(x: 1.5, y: -2.0, z: 0.25));
-    Vec3 v = system.characterLinearVelocity(character: c);
-    run.check(name: "character: a velocity set is read back", ok: nearVec(a: v, b: Vec3.of(x: 1.5, y: -2.0, z: 0.25), within: 0.0),
+    system.setCharacterLinearVelocity(character: c, velocity: F32Vec3.of(x: 1.5, y: -2.0, z: 0.25));
+    F32Vec3 v = system.characterLinearVelocity(character: c);
+    run.check(name: "character: a velocity set is read back", ok: nearVec(a: v, b: F32Vec3.of(x: 1.5, y: -2.0, z: 0.25), within: 0.0),
         why: "it is (${v.x}, ${v.y}, ${v.z})");
 }
 
 fn void floorCases(ref Run run) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-    strideOnce(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: true);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    strideOnce(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: true);
     GroundState g = system.characterGroundState(character: c);
     BodyId under = system.characterGroundBody(character: c);
-    Vec3 n = system.characterGroundNormal(character: c);
-    Vec3 gp = system.characterGroundPosition(character: c);
-    Vec3 gv = system.characterGroundVelocity(character: c);
+    F32Vec3 n = system.characterGroundNormal(character: c);
+    F32Vec3 gp = system.characterGroundPosition(character: c);
+    F32Vec3 gv = system.characterGroundVelocity(character: c);
     uint32 code = groundCode(g: g);
     uint32 underRaw = under.raw();
     run.check(name: "character: standing on a floor, it is on the ground", ok: g == GroundState::OnGround,
@@ -281,20 +281,20 @@ fn void floorCases(ref Run run) {
     run.check(name: "character: the body it stands on is the floor", ok: under.equals(other: ground),
         why: "it is body ${underRaw}");
     run.check(name: "character: the ground's normal under it is up, and the ground is still",
-        ok: nearVec(a: n, b: Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.001)
-            && nearVec(a: gv, b: Vec3.of(x: 0.0, y: 0.0, z: 0.0), within: 0.0),
+        ok: nearVec(a: n, b: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), within: 0.001)
+            && nearVec(a: gv, b: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), within: 0.0),
         why: "normal (${n.x}, ${n.y}, ${n.z}), velocity (${gv.x}, ${gv.y}, ${gv.z})");
     run.check(name: "character: the ground's contact is at the floor's top, under its feet",
         ok: near(a: gp.y, b: 0.0, within: 0.03) && near(a: gp.x, b: 0.0, within: 0.31) && near(a: gp.z, b: 0.0, within: 0.31),
         why: "it is at (${gp.x}, ${gp.y}, ${gp.z})");
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 60, extended: true);
-    Vec3 p = system.characterPosition(character: c);
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 60, extended: true);
+    F32Vec3 p = system.characterPosition(character: c);
     GroundState after = system.characterGroundState(character: c);
     run.check(name: "character: walking at 2 m/s for a second on a floor takes it 2 m, at the floor's height",
         ok: near(a: p.x, b: 2.0, within: 0.05) && near(a: p.y, b: 0.0, within: 0.02) && near(a: p.z, b: 0.0, within: 0.001)
             && after == GroundState::OnGround,
         why: "it is at (${p.x}, ${p.y}, ${p.z})");
-    Vec3 walkedOn = system.characterGroundPosition(character: c);
+    F32Vec3 walkedOn = system.characterGroundPosition(character: c);
     run.check(name: "character: the ground's contact goes with it, under its feet where it walked to",
         ok: near(a: walkedOn.x, b: p.x, within: 0.31) && walkedOn.x > 1.5 && near(a: walkedOn.y, b: 0.0, within: 0.03),
         why: "it is at (${walkedOn.x}, ${walkedOn.y})");
@@ -306,8 +306,8 @@ fn void floorCases(ref Run run) {
 fn float32 boxPressedBy(float32 mass) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    Shape cube = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
-    BodyId box = addBody(system: ref system, shape: cube, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 0.6, z: 0.0), layer: 1));
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    BodyId box = addBody(system: ref system, shape: cube, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 0.6, z: 0.0), layer: 1));
     int32 waited = 0;
     while (system.isActive(body: box) && waited < 600) {
         StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
@@ -317,13 +317,13 @@ fn float32 boxPressedBy(float32 mass) {
     CharacterVirtualSettings s = walkerSettings();
     s.mass = mass;
     Shape capsule = walkerShape();
-    Vec3 top = system.position(body: box);
-    CharacterId c = system.addCharacter(shape: capsule, settings: s, position: Vec3.of(x: top.x, y: top.y + 0.5, z: top.z),
-        rotation: Quat.identity(), objectLayer: 1);
-    driveCharacter(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: false);
+    F32Vec3 top = system.position(body: box);
+    CharacterId c = system.addCharacter(shape: capsule, settings: s, position: F32Vec3.of(x: top.x, y: top.y + 0.5, z: top.z),
+        rotation: F32Quat.identity(), objectLayer: 1);
+    driveCharacter(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: false);
     BodyId under = system.characterGroundBody(character: c);
     if (!under.equals(other: box)) { panic(msg: "the tests' walker is not standing on the box"); }
-    Vec3 v = system.linearVelocity(body: box);
+    F32Vec3 v = system.linearVelocity(body: box);
     return v.y;
 }
 
@@ -342,14 +342,14 @@ fn void massCases(ref Run run) {
 // surface's is one of the box's faces.
 fn void edgeContactCases(ref Run run) {
     PhysicsSystem system = freshSystem();
-    BodyId platform = addBox(system: ref system, half: Vec3.of(x: 2.0, y: 0.5, z: 3.0), at: Vec3.of(x: -1.0, y: 0.5, z: 0.0),
-        turned: Quat.identity(), layer: 0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 1.15, y: 1.0, z: 0.0));
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 10, extended: false);
+    BodyId platform = addBox(system: ref system, half: F32Vec3.of(x: 2.0, y: 0.5, z: 3.0), at: F32Vec3.of(x: -1.0, y: 0.5, z: 0.0),
+        turned: F32Quat.identity(), layer: 0);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 1.15, y: 1.0, z: 0.0));
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 10, extended: false);
     DynamicArray<CharacterContact> touching = system.characterContacts(character: c);
     bool found = false;
-    Vec3 cn = Vec3.of(x: 0.0, y: 0.0, z: 0.0);
-    Vec3 sn = Vec3.of(x: 0.0, y: 0.0, z: 0.0);
+    F32Vec3 cn = F32Vec3.of(x: 0.0, y: 0.0, z: 0.0);
+    F32Vec3 sn = F32Vec3.of(x: 0.0, y: 0.0, z: 0.0);
     for (isize i = 0; i < touching.length(); i = i + 1) {
         CharacterContact k = touching[i];
         if (k.body.equals(other: platform)) { found = true; cn = k.contactNormal; sn = k.surfaceNormal; }
@@ -366,21 +366,21 @@ fn float32 pushBall(float32 strength, ref bool metDynamic) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
     Shape ballShape = makeShape(r: Shape.sphere(radius: 0.4));
-    BodyId ball = addBody(system: ref system, shape: ballShape, settings: dynamicAt(position: Vec3.of(x: 1.5, y: 0.4, z: 0.0), layer: 1));
+    BodyId ball = addBody(system: ref system, shape: ballShape, settings: dynamicAt(position: F32Vec3.of(x: 1.5, y: 0.4, z: 0.0), layer: 1));
     CharacterVirtualSettings s = walkerSettings();
     s.maxStrength = strength;
     Shape capsule = walkerShape();
-    CharacterId c = system.addCharacter(shape: capsule, settings: s, position: Vec3.of(x: 0.0, y: 0.0, z: 0.0),
-        rotation: Quat.identity(), objectLayer: 1);
+    CharacterId c = system.addCharacter(shape: capsule, settings: s, position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+        rotation: F32Quat.identity(), objectLayer: 1);
     for (int32 i = 0; i < 60; i = i + 1) {
-        strideOnce(system: ref system, c: c, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), extended: true);
+        strideOnce(system: ref system, c: c, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), extended: true);
         DynamicArray<CharacterContact> touching = system.characterContacts(character: c);
         for (isize k = 0; k < touching.length(); k = k + 1) {
             CharacterContact t = touching[k];
             if (t.body.equals(other: ball) && t.motionType == MotionType::Dynamic) { metDynamic = true; }
         }
     }
-    Vec3 rolled = system.position(body: ball);
+    F32Vec3 rolled = system.position(body: ball);
     return rolled.x;
 }
 
@@ -398,16 +398,16 @@ fn void pushCases(ref Run run) {
 fn void fallCases(ref Run run) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 2.0, z: 0.0));
-    strideOnce(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: true);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 2.0, z: 0.0));
+    strideOnce(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: true);
     GroundState g = system.characterGroundState(character: c);
     BodyId under = system.characterGroundBody(character: c);
     uint32 code = groundCode(g: g);
     run.check(name: "character: 2 m above a floor, it is in the air, on no body", ok: g == GroundState::InAir && !under.isValid(),
         why: "its state is ${code}");
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 90, extended: true);
-    Vec3 p = system.characterPosition(character: c);
-    Vec3 v = system.characterLinearVelocity(character: c);
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 90, extended: true);
+    F32Vec3 p = system.characterPosition(character: c);
+    F32Vec3 v = system.characterLinearVelocity(character: c);
     GroundState landed = system.characterGroundState(character: c);
     run.check(name: "character: it falls and lands on the floor, its fall stopped",
         ok: landed == GroundState::OnGround && near(a: p.y, b: 0.0, within: 0.02) && v.y > -0.2,
@@ -418,10 +418,10 @@ fn void wallCases(ref Run run) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
     BodyId wall = addWall(system: ref system, layer: 0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 3.0, y: 0.0, z: 0.0), steps: 90, extended: true);
-    Vec3 p = system.characterPosition(character: c);
-    Vec3 v = system.characterLinearVelocity(character: c);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0), steps: 90, extended: true);
+    F32Vec3 p = system.characterPosition(character: c);
+    F32Vec3 v = system.characterLinearVelocity(character: c);
     run.check(name: "character: walking into a wall, it stops at the wall, its radius and padding away",
         ok: p.x > 1.6 && p.x < 1.701 && near(a: p.z, b: 0.0, within: 0.001), why: "it is at x ${p.x}");
     // Jolt's update moves a character and leaves its velocity as given: only the extended update, and only off the
@@ -446,8 +446,8 @@ fn void wallCases(ref Run run) {
     PhysicsSystem beside = freshSystem();
     BodyId floorBeside = addFloor(system: ref beside);
     BodyId wallBeside = addWall(system: ref beside, layer: 0);
-    CharacterId still = addWalker(system: ref beside, at: Vec3.of(x: 1.65, y: 0.0, z: 0.0));
-    walkFor(system: ref beside, c: still, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 10, extended: true);
+    CharacterId still = addWalker(system: ref beside, at: F32Vec3.of(x: 1.65, y: 0.0, z: 0.0));
+    walkFor(system: ref beside, c: still, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 10, extended: true);
     DynamicArray<CharacterContact> nearby = beside.characterContacts(character: still);
     bool wallNear = false;
     bool wallHit = false;
@@ -463,9 +463,9 @@ fn void wallCases(ref Run run) {
     PhysicsSystem slid = freshSystem();
     BodyId ground2 = addFloor(system: ref slid);
     BodyId wall2 = addWall(system: ref slid, layer: 0);
-    CharacterId s = addWalker(system: ref slid, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-    walkFor(system: ref slid, c: s, walk: Vec3.of(x: 3.0, y: 0.0, z: 3.0), steps: 60, extended: true);
-    Vec3 q = slid.characterPosition(character: s);
+    CharacterId s = addWalker(system: ref slid, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    walkFor(system: ref slid, c: s, walk: F32Vec3.of(x: 3.0, y: 0.0, z: 3.0), steps: 60, extended: true);
+    F32Vec3 q = slid.characterPosition(character: s);
     run.check(name: "character: walking slantwise into a wall, it slides along it",
         ok: q.x < 1.701 && q.z > 2.7, why: "it is at (${q.x}, ${q.z})");
 }
@@ -480,45 +480,45 @@ fn void layerCases(ref Run run) {
     BodyId ground = addFloor(system: ref system);
     BodyId wall = addWall(system: ref system, layer: 1);
     Shape capsule = walkerShape();
-    CharacterId c = system.addCharacter(shape: capsule, settings: walkerSettings(), position: Vec3.of(x: 0.0, y: 0.0, z: 0.0),
-        rotation: Quat.identity(), objectLayer: 2);
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 3.0, y: 0.0, z: 0.0), steps: 60, extended: true);
-    Vec3 p = system.characterPosition(character: c);
+    CharacterId c = system.addCharacter(shape: capsule, settings: walkerSettings(), position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+        rotation: F32Quat.identity(), objectLayer: 2);
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0), steps: 60, extended: true);
+    F32Vec3 p = system.characterPosition(character: c);
     run.check(name: "character: it meets what its object layer's table says, walking through a wall of a layer it skips",
         ok: p.x > 2.9 && near(a: p.y, b: 0.0, within: 0.02), why: "it is at (${p.x}, ${p.y})");
 }
 
 // A step 0.35 m high, its front at x = 1: the extended update walks up it, the plain update stops at it.
-fn Vec3 stairWalk(bool extended) {
+fn F32Vec3 stairWalk(bool extended) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    BodyId stair = addBox(system: ref system, half: Vec3.of(x: 2.0, y: 0.175, z: 3.0), at: Vec3.of(x: 3.0, y: 0.175, z: 0.0),
-        turned: Quat.identity(), layer: 0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 90, extended: extended);
+    BodyId stair = addBox(system: ref system, half: F32Vec3.of(x: 2.0, y: 0.175, z: 3.0), at: F32Vec3.of(x: 3.0, y: 0.175, z: 0.0),
+        turned: F32Quat.identity(), layer: 0);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 90, extended: extended);
     return system.characterPosition(character: c);
 }
 
 // The same step walked with the extended update's step down after its step up cut to 0.02 m by an extra against it: the
 // step's top, 0.05 m below where the step up ends, is out of its reach, so it finds no floor and does not climb.
-fn Vec3 stairWalkShortDown() {
+fn F32Vec3 stairWalkShortDown() {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    BodyId stair = addBox(system: ref system, half: Vec3.of(x: 2.0, y: 0.175, z: 3.0), at: Vec3.of(x: 3.0, y: 0.175, z: 0.0),
-        turned: Quat.identity(), layer: 0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    BodyId stair = addBox(system: ref system, half: F32Vec3.of(x: 2.0, y: 0.175, z: 3.0), at: F32Vec3.of(x: 3.0, y: 0.175, z: 0.0),
+        turned: F32Quat.identity(), layer: 0);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
     ExtendedUpdateSettings s = ExtendedUpdateSettings.defaults();
-    s.walkStairsStepDownExtra = Vec3.of(x: 0.0, y: 0.38, z: 0.0);
+    s.walkStairsStepDownExtra = F32Vec3.of(x: 0.0, y: 0.38, z: 0.0);
     for (int32 i = 0; i < 90; i = i + 1) {
-        strideWith(system: ref system, c: c, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), settings: s);
+        strideWith(system: ref system, c: c, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), settings: s);
     }
     return system.characterPosition(character: c);
 }
 
 fn void stairCases(ref Run run) {
-    Vec3 up = stairWalk(extended: true);
-    Vec3 stopped = stairWalk(extended: false);
-    Vec3 cut = stairWalkShortDown();
+    F32Vec3 up = stairWalk(extended: true);
+    F32Vec3 stopped = stairWalk(extended: false);
+    F32Vec3 cut = stairWalkShortDown();
     run.check(name: "character: the extended update steps down after its step up as far as its settings say, finding no step out of reach",
         ok: cut.x < 0.75 && near(a: cut.y, b: 0.0, within: 0.02), why: "it is at (${cut.x}, ${cut.y})");
     run.check(name: "character: the extended update walks it up a step 0.35 m high",
@@ -530,8 +530,8 @@ fn void stairCases(ref Run run) {
 // A slab turned `degrees` about Z, its top through (0, 0.5 / cos, 0), rising toward +x.
 fn BodyId addSlope(ref PhysicsSystem system, float32 degrees) {
     float32 rad = degrees * 0.017453292;
-    return addBox(system: ref system, half: Vec3.of(x: 6.0, y: 0.5, z: 6.0), at: Vec3.of(x: 0.0, y: 0.0, z: 0.0),
-        turned: Quat.fromAxisAngle(axis: Vec3.of(x: 0.0, y: 0.0, z: 1.0), rad: rad), layer: 0);
+    return addBox(system: ref system, half: F32Vec3.of(x: 6.0, y: 0.5, z: 6.0), at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+        turned: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.0, y: 0.0, z: 1.0), rad: rad), layer: 0);
 }
 
 // The walker dropped onto a slope and left to stand for half a second. Driven as Jolt's scene drives it, standing still
@@ -540,16 +540,16 @@ fn void slopeWalk(float32 degrees, bool gravityOnGround, ref bool seenSteep, ref
     ref float32 normalY) {
     PhysicsSystem system = freshSystem();
     BodyId slope = addSlope(system: ref system, degrees: degrees);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 2.5, z: 0.0));
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: false);
-    Vec3 before = system.characterPosition(character: c);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 2.5, z: 0.0));
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: false);
+    F32Vec3 before = system.characterPosition(character: c);
     for (int32 i = 0; i < 30; i = i + 1) {
         GroundState was = system.characterGroundState(character: c);
         if (gravityOnGround || was != GroundState::OnGround) {
-            strideOnce(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: false);
+            strideOnce(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: false);
         } else {
             float32 dt = 1.0 / 60.0;
-            system.setCharacterLinearVelocity(character: c, velocity: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+            system.setCharacterLinearVelocity(character: c, velocity: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
             system.updateCharacter(character: c, deltaTime: dt);
             StepReport r = system.step(deltaTime: dt, collisionSteps: 1);
         }
@@ -557,20 +557,20 @@ fn void slopeWalk(float32 degrees, bool gravityOnGround, ref bool seenSteep, ref
         if (g == GroundState::OnSteepGround) { seenSteep = true; }
         if (g == GroundState::OnGround) { seenGround = true; }
     }
-    Vec3 after = system.characterPosition(character: c);
-    Vec3 n = system.characterGroundNormal(character: c);
+    F32Vec3 after = system.characterPosition(character: c);
+    F32Vec3 n = system.characterGroundNormal(character: c);
     slid = before.y - after.y;
     normalY = n.y;
 }
 
 // On a slope too steep to stand on, pushed up it at 2 m/s for one update: the velocity Jolt leaves it.
-fn Vec3 steepPush(bool extended, ref GroundState was) {
+fn F32Vec3 steepPush(bool extended, ref GroundState was) {
     PhysicsSystem system = freshSystem();
     BodyId slope = addSlope(system: ref system, degrees: 60.0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 2.5, z: 0.0));
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: false);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 2.5, z: 0.0));
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: false);
     was = system.characterGroundState(character: c);
-    system.setCharacterLinearVelocity(character: c, velocity: Vec3.of(x: 2.0, y: 0.0, z: 0.0));
+    system.setCharacterLinearVelocity(character: c, velocity: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0));
     float32 dt = 1.0 / 60.0;
     if (extended) {
         system.extendedUpdateCharacter(character: c, deltaTime: dt, settings: ExtendedUpdateSettings.defaults());
@@ -615,8 +615,8 @@ fn void slopeCases(ref Run run) {
 
     GroundState wasExtended = GroundState::InAir;
     GroundState wasPlain = GroundState::InAir;
-    Vec3 cancelled = steepPush(extended: true, was: ref wasExtended);
-    Vec3 kept = steepPush(extended: false, was: ref wasPlain);
+    F32Vec3 cancelled = steepPush(extended: true, was: ref wasExtended);
+    F32Vec3 kept = steepPush(extended: false, was: ref wasPlain);
     uint32 codeExtended = groundCode(g: wasExtended);
     run.check(name: "character: on steep ground, the extended update takes away the velocity pushing up the slope",
         ok: wasExtended == GroundState::OnSteepGround && near(a: cancelled.x, b: 0.0, within: 0.0001),
@@ -629,16 +629,16 @@ fn void slopeCases(ref Run run) {
 // Walking off a ledge 0.3 m high, less than the extended update sticks down: whether it ever left the ground.
 // A walker standing on the floor, set 0.3 m above it at x = 3, less than the 0.5 m it sticks down, then refreshed or
 // not, then one extended step standing still: what it stands on just after it was set, and where it ends.
-fn Vec3 setAbove(bool refresh, ref GroundState afterSet) {
+fn F32Vec3 setAbove(bool refresh, ref GroundState afterSet) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-    walkFor(system: ref system, c: c, walk: Vec3.zero(), steps: 10, extended: true);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    walkFor(system: ref system, c: c, walk: F32Vec3.zero(), steps: 10, extended: true);
     if (system.characterGroundState(character: c) != GroundState::OnGround) { panic(msg: "the set walker never stood"); }
-    system.setCharacterPosition(character: c, position: Vec3.of(x: 3.0, y: 0.3, z: 0.0));
+    system.setCharacterPosition(character: c, position: F32Vec3.of(x: 3.0, y: 0.3, z: 0.0));
     if (refresh) { system.refreshCharacterContacts(character: c); }
     afterSet = system.characterGroundState(character: c);
-    strideOnce(system: ref system, c: c, walk: Vec3.zero(), extended: true);
+    strideOnce(system: ref system, c: c, walk: F32Vec3.zero(), extended: true);
     return system.characterPosition(character: c);
 }
 
@@ -646,10 +646,10 @@ fn Vec3 setAbove(bool refresh, ref GroundState afterSet) {
 fn GroundState setOnto(bool refresh) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 3.0, z: 0.0));
-    strideOnce(system: ref system, c: c, walk: Vec3.zero(), extended: true);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 3.0, z: 0.0));
+    strideOnce(system: ref system, c: c, walk: F32Vec3.zero(), extended: true);
     if (system.characterGroundState(character: c) != GroundState::InAir) { panic(msg: "the set walker was not in the air"); }
-    system.setCharacterPosition(character: c, position: Vec3.of(x: 3.0, y: 0.0, z: 0.0));
+    system.setCharacterPosition(character: c, position: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0));
     if (refresh) { system.refreshCharacterContacts(character: c); }
     return system.characterGroundState(character: c);
 }
@@ -659,13 +659,13 @@ fn void refreshCases(ref Run run) {
     // Standing, it was last given one step of gravity (`setWalk`); in the air it keeps that and gains another.
     float32 fallen = 0.3 - 2.0 * 9.81 * dt * dt;
     GroundState refreshed = GroundState::OnGround;
-    Vec3 p = setAbove(refresh: true, afterSet: ref refreshed);
+    F32Vec3 p = setAbove(refresh: true, afterSet: ref refreshed);
     uint32 refreshedCode = groundCode(g: refreshed);
     run.check(name: "character: set in the air above the floor it stood on, a refresh finds it in the air, and it falls from where it was set",
         ok: refreshed == GroundState::InAir && near(a: p.y, b: fallen, within: 0.001) && near(a: p.x, b: 3.0, within: 0.001),
         why: "ground ${refreshedCode} after the refresh, then at (${p.x}, ${p.y})");
     GroundState stale = GroundState::InAir;
-    Vec3 q = setAbove(refresh: false, afterSet: ref stale);
+    F32Vec3 q = setAbove(refresh: false, afterSet: ref stale);
     uint32 staleCode = groundCode(g: stale);
     run.check(name: "character: set in the air with no refresh, an update starts from the ground it stood on, so it sticks back to the floor",
         ok: stale == GroundState::OnGround && near(a: q.y, b: 0.0, within: 0.02) && near(a: q.x, b: 3.0, within: 0.001),
@@ -682,16 +682,16 @@ fn void refreshCases(ref Run run) {
 fn bool ledgeWalkInAir(ExtendedUpdateSettings settings) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    BodyId ledge = addBox(system: ref system, half: Vec3.of(x: 2.0, y: 0.15, z: 3.0), at: Vec3.of(x: -1.0, y: 0.15, z: 0.0),
-        turned: Quat.identity(), layer: 0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.3, z: 0.0));
+    BodyId ledge = addBox(system: ref system, half: F32Vec3.of(x: 2.0, y: 0.15, z: 3.0), at: F32Vec3.of(x: -1.0, y: 0.15, z: 0.0),
+        turned: F32Quat.identity(), layer: 0);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.3, z: 0.0));
     bool seenAir = false;
     for (int32 i = 0; i < 90; i = i + 1) {
-        strideWith(system: ref system, c: c, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), settings: settings);
+        strideWith(system: ref system, c: c, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), settings: settings);
         GroundState g = system.characterGroundState(character: c);
         if (g == GroundState::InAir) { seenAir = true; }
     }
-    Vec3 p = system.characterPosition(character: c);
+    F32Vec3 p = system.characterPosition(character: c);
     if (!(near(a: p.y, b: 0.0, within: 0.02) && p.x > 2.0)) { panic(msg: "the ledge's walker did not end on the floor"); }
     return seenAir;
 }
@@ -699,7 +699,7 @@ fn bool ledgeWalkInAir(ExtendedUpdateSettings settings) {
 fn void edgeCases(ref Run run) {
     bool airStuck = ledgeWalkInAir(settings: ExtendedUpdateSettings.defaults());
     ExtendedUpdateSettings loose = ExtendedUpdateSettings.defaults();
-    loose.stickToFloorStepDown = Vec3.of(x: 0.0, y: 0.0, z: 0.0);
+    loose.stickToFloorStepDown = F32Vec3.of(x: 0.0, y: 0.0, z: 0.0);
     bool airLoose = ledgeWalkInAir(settings: loose);
     run.check(name: "character: walking off a ledge 0.3 m high, less than the 0.5 m it sticks down, it never leaves the ground",
         ok: !airStuck, why: "it was in the air");
@@ -708,18 +708,18 @@ fn void edgeCases(ref Run run) {
 
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    BodyId platform = addBox(system: ref system, half: Vec3.of(x: 2.0, y: 0.5, z: 3.0), at: Vec3.of(x: -1.0, y: 0.5, z: 0.0),
-        turned: Quat.identity(), layer: 0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 1.0, z: 0.0));
+    BodyId platform = addBox(system: ref system, half: F32Vec3.of(x: 2.0, y: 0.5, z: 3.0), at: F32Vec3.of(x: -1.0, y: 0.5, z: 0.0),
+        turned: F32Quat.identity(), layer: 0);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0));
     bool seenAir = false;
     bool leftPlatformOnGround = true;
     for (int32 i = 0; i < 120; i = i + 1) {
-        strideOnce(system: ref system, c: c, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), extended: true);
+        strideOnce(system: ref system, c: c, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), extended: true);
         GroundState g = system.characterGroundState(character: c);
         if (g == GroundState::InAir) { seenAir = true; }
         if (i == 10 && !(g == GroundState::OnGround)) { leftPlatformOnGround = false; }
     }
-    Vec3 p = system.characterPosition(character: c);
+    F32Vec3 p = system.characterPosition(character: c);
     GroundState landedState = system.characterGroundState(character: c);
     BodyId under = system.characterGroundBody(character: c);
     run.check(name: "character: walking off a platform higher than it sticks down, it is in the air, then lands below",
@@ -733,10 +733,10 @@ fn void unsupportedCases(ref Run run) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
     BodyId wall = addWall(system: ref system, layer: 0);
-    CharacterId c = addWalker(system: ref system, at: Vec3.of(x: 1.68, y: 2.5, z: 0.0));
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 1.68, y: 2.5, z: 0.0));
     bool seenUnsupported = false;
     for (int32 i = 0; i < 20; i = i + 1) {
-        strideOnce(system: ref system, c: c, walk: Vec3.of(x: 1.0, y: 0.0, z: 0.0), extended: true);
+        strideOnce(system: ref system, c: c, walk: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0), extended: true);
         GroundState g = system.characterGroundState(character: c);
         if (g == GroundState::NotSupported) { seenUnsupported = true; }
     }
@@ -747,12 +747,12 @@ fn void unsupportedCases(ref Run run) {
 fn void meetCases(ref Run run) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
-    CharacterId a = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
-    CharacterId b = addWalker(system: ref system, at: Vec3.of(x: 1.5, y: 0.0, z: 0.0));
+    CharacterId a = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    CharacterId b = addWalker(system: ref system, at: F32Vec3.of(x: 1.5, y: 0.0, z: 0.0));
     bool metB = false;
     for (int32 i = 0; i < 60; i = i + 1) {
-        driveCharacter(system: ref system, c: a, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), extended: true);
-        driveCharacter(system: ref system, c: b, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: true);
+        driveCharacter(system: ref system, c: a, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), extended: true);
+        driveCharacter(system: ref system, c: b, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), extended: true);
         StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
         DynamicArray<CharacterContact> touching = system.characterContacts(character: a);
         for (isize k = 0; k < touching.length(); k = k + 1) {
@@ -760,15 +760,15 @@ fn void meetCases(ref Run run) {
             if (t.character.equals(other: b) && !t.body.isValid()) { metB = true; }
         }
     }
-    Vec3 pa = system.characterPosition(character: a);
-    Vec3 pb = system.characterPosition(character: b);
+    F32Vec3 pa = system.characterPosition(character: a);
+    F32Vec3 pb = system.characterPosition(character: b);
     float32 gap = pb.x - pa.x;
     run.check(name: "character: two characters of one system meet, one walking into the other stopped short of it",
         ok: gap > 0.55, why: "they are ${gap} m apart");
     run.check(name: "character: its contacts name the character it met", ok: metB, why: "no contact named it");
     system.removeCharacter(character: b);
-    walkFor(system: ref system, c: a, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 60, extended: true);
-    Vec3 past = system.characterPosition(character: a);
+    walkFor(system: ref system, c: a, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 60, extended: true);
+    F32Vec3 past = system.characterPosition(character: a);
     run.check(name: "character: once the other is removed, it walks on through where the other stood",
         ok: past.x > 2.5, why: "it is at x ${past.x}");
 }
@@ -777,9 +777,9 @@ fn void innerBodyCases(ref Run run) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
     uint32 before = system.bodyCount();
-    CharacterId plain = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 4.0));
+    CharacterId plain = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 4.0));
     uint32 withPlain = system.bodyCount();
-    CharacterId solid = addSolidWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    CharacterId solid = addSolidWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
     uint32 withSolid = system.bodyCount();
     BodyId inner = system.characterInnerBody(character: solid);
     BodyId none = system.characterInnerBody(character: plain);
@@ -787,9 +787,9 @@ fn void innerBodyCases(ref Run run) {
         ok: inner.isValid() && !none.isValid() && withPlain == before && withSolid == before + 1,
         why: "bodies ${before}, ${withPlain}, ${withSolid}");
 
-    walkFor(system: ref system, c: solid, walk: Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 60, extended: true);
-    Vec3 p = system.characterPosition(character: solid);
-    Vec3 ip = system.position(body: inner);
+    walkFor(system: ref system, c: solid, walk: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), steps: 60, extended: true);
+    F32Vec3 p = system.characterPosition(character: solid);
+    F32Vec3 ip = system.position(body: inner);
     // Jolt places it at the shape's offset and the character's padding along its up (GetInnerBodyPosition).
     CharacterVirtualSettings w = walkerSettings();
     float32 padding = w.characterPadding;
@@ -820,19 +820,19 @@ fn float32 ballAfterDrop(bool solid, uint32 innerLayer) {
     CharacterId c = CharacterId.invalid();
     if (solid) {
         Result<CharacterId, PhysicsError> r = system.addCharacterWithInnerBody(shape: capsule, settings: walkerSettings(),
-            position: Vec3.of(x: 0.0, y: 0.0, z: 0.0), rotation: Quat.identity(), objectLayer: 1, innerBodyShape: inner,
+            position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), rotation: F32Quat.identity(), objectLayer: 1, innerBodyShape: inner,
             innerBodyLayer: innerLayer);
         match (r) {
             case Ok(value: made): { c = made; }
             case Err(error: e): { panic(msg: "a walker with an inner body the tests need was refused"); }
         };
     } else {
-        c = addWalker(system: ref system, at: Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+        c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
     }
     Shape ball = makeShape(r: Shape.sphere(radius: 0.25));
-    BodyId dropped = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 4.0, z: 0.0), layer: 1));
-    walkFor(system: ref system, c: c, walk: Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: true);
-    Vec3 p = system.position(body: dropped);
+    BodyId dropped = addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 4.0, z: 0.0), layer: 1));
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: true);
+    F32Vec3 p = system.position(body: dropped);
     return p.y;
 }
 
@@ -855,7 +855,7 @@ fn void solidCases(ref Run run) {
     Shape capsule = walkerShape();
     Shape inner = makeShape(r: Shape.capsule(halfHeightOfCylinder: 0.54, radius: 0.27));
     Result<CharacterId, PhysicsError> r = full.addCharacterWithInnerBody(shape: capsule, settings: walkerSettings(),
-        position: Vec3.of(x: 0.0, y: 0.0, z: 0.0), rotation: Quat.identity(), objectLayer: 1, innerBodyShape: inner,
+        position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), rotation: F32Quat.identity(), objectLayer: 1, innerBodyShape: inner,
         innerBodyLayer: 1);
     bool limited = false;
     match (r) {

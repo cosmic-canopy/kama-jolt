@@ -7,8 +7,8 @@
 // Jolt's documentation reads across. Units are Jolt's: metres, seconds, kilograms, radians; +Y is up.
 
 import {
-    std::math::Vec3,
-    std::math::Quat,
+    std::math::F32Vec3,
+    std::math::F32Quat,
     jolt::native::jolt_seam_max_bodies,
     jolt::native::jolt_seam_max_body_pairs,
     jolt::native::jolt_seam_max_contact_constraints,
@@ -51,14 +51,14 @@ type enum MotionType { Static, Kinematic, Dynamic }
 
 // What a body is made with, beside its shape: Jolt's `BodyCreationSettings`, as much of it as the package sets.
 type value BodyCreationSettings {
-    public Vec3 position;
-    public Quat rotation;
+    public F32Vec3 position;
+    public F32Quat rotation;
     public MotionType motionType;
     public uint32 objectLayer;
     public float32 friction;      // Jolt's default, 0.2
     public float32 restitution;   // Jolt's default, 0: no bounce
 
-    public ctor of(Vec3 position, Quat rotation, MotionType motionType, uint32 objectLayer)
+    public ctor of(F32Vec3 position, F32Quat rotation, MotionType motionType, uint32 objectLayer)
     {
         this.position = position;
         this.rotation = rotation;
@@ -80,7 +80,7 @@ type value PhysicsSettings {
     public uint32 maxBodies;
     public uint32 maxBodyPairs;
     public uint32 maxContactConstraints;
-    public Vec3 gravity;
+    public F32Vec3 gravity;
     public int32 threads;
 
     public ctor defaults()
@@ -88,7 +88,7 @@ type value PhysicsSettings {
         this.maxBodies = 10240;
         this.maxBodyPairs = 65536;
         this.maxContactConstraints = 10240;
-        this.gravity = Vec3.of(x: 0.0, y: -9.81, z: 0.0);
+        this.gravity = F32Vec3.of(x: 0.0, y: -9.81, z: 0.0);
         this.threads = 0;
     }
 

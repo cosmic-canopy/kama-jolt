@@ -1,8 +1,8 @@
 // What the cases share: a system, a shape and a body made or the run stopped, since a case cannot go on without one.
 
 import {
-    std::math::Vec3,
-    std::math::Quat,
+    std::math::F32Vec3,
+    std::math::F32Quat,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
     jolt::PhysicsError,
@@ -38,13 +38,13 @@ fn BodyId addBody(ref PhysicsSystem system, const ref Shape shape, BodyCreationS
     };
 }
 
-fn BodyCreationSettings staticAt(Vec3 position, uint32 layer) {
-    return BodyCreationSettings.of(position: position, rotation: Quat.identity(), motionType: MotionType::Static,
+fn BodyCreationSettings staticAt(F32Vec3 position, uint32 layer) {
+    return BodyCreationSettings.of(position: position, rotation: F32Quat.identity(), motionType: MotionType::Static,
         objectLayer: layer);
 }
 
-fn BodyCreationSettings dynamicAt(Vec3 position, uint32 layer) {
-    return BodyCreationSettings.of(position: position, rotation: Quat.identity(), motionType: MotionType::Dynamic,
+fn BodyCreationSettings dynamicAt(F32Vec3 position, uint32 layer) {
+    return BodyCreationSettings.of(position: position, rotation: F32Quat.identity(), motionType: MotionType::Dynamic,
         objectLayer: layer);
 }
 

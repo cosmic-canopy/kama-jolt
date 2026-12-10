@@ -1,7 +1,7 @@
 // Layers: what collides with what, as said, and the broad-phase layer each object layer is sorted into.
 
 import {
-    std::math::Vec3,
+    std::math::F32Vec3,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
     jolt::Layers,
@@ -21,12 +21,12 @@ export { layerCases };
 // A sphere dropped from 2 m onto a floor in layer 0, the sphere in layer 1, for two seconds: where it ends.
 fn float32 dropOnto(const ref Layers layers) {
     PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
-    Shape floorShape = makeShape(r: Shape.box(halfExtent: Vec3.of(x: 10.0, y: 0.5, z: 10.0)));
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 10.0, y: 0.5, z: 10.0)));
     Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
-    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
-    BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: Vec3.of(x: 0.0, y: 2.0, z: 0.0), layer: 1));
+    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+    BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 2.0, z: 0.0), layer: 1));
     for (int32 i = 0; i < 120; i = i + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
-    Vec3 p = system.position(body: sphere);
+    F32Vec3 p = system.position(body: sphere);
     return p.y;
 }
 
