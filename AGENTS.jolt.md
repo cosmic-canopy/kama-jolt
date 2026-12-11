@@ -45,6 +45,12 @@ ended by its panic, on kyoten's pin 0.9.1073; the seeding's scene was green ther
   arm64 too, so the tests' `!ARCH_WASM32` branch holds it.
 - **Both cases are live on this leg:** each, mutated by one, went red there, and was restored from git.
 
+**0.1.0 is published (2026-12-10)**, with the floor at 0.9.1113 and kama 0.9.1118 as the first release at it (JOLT-10,
+retired). It was published from the Mac with 0.9.1118's release binary. The gate was green on it there: 166 cases
+natively and 165 on wasm, each debug and release, and the 15 misuses each ended by its panic. CI was green on Linux,
+Windows and macOS on the 0.9.1113 pin. A published version is permanent: a fix is a new version, never a changed one.
+The registry's description is kama.json's, and the README is the one the registry shows.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,

@@ -4,11 +4,11 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its reasons are
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-12-06, kama 0.9.1068 and 0.9.1073): a physics system, its layers and its job system; box,
+**Where it stands** (2026-12-10, kama 0.9.1113 and 0.9.1118): a physics system, its layers and its job system; box,
 sphere and capsule shapes; static, kinematic and dynamic bodies; Jolt's `CharacterVirtual`; a ray and a swept shape; a
-step and its report; held by 163 cases natively on Windows x86-64 and macOS arm64 (debug and release) and 162 on wasm
-under node (debug and release), a fixed scene's hash equal on every leg, and each of its panics run on its own on every
-leg. Not published.
+step and its report. 166 cases hold it natively on Linux x86-64, Windows x86-64 and macOS arm64 (debug and release),
+and 165 on wasm under node (debug and release). A fixed scene's hash is equal on every leg, and each of its panics runs
+on its own on every leg. Published as 0.1.0 (2026-12-10).
 
 ## Using it
 

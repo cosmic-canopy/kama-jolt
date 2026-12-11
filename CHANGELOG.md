@@ -5,6 +5,10 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-10
+
+The first version.
+
 ### Added
 
 - Jolt Physics v5.6.0 and joltc `886e088`, vendored by `tools/vendor-jolt.sh` and compiled by kama from source,
@@ -18,11 +22,11 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `step` and `StepReport`: a step in collision steps, and which capacity, if any, dropped contacts.
 - Characters, Jolt's `CharacterVirtual`: `addCharacter` and `addCharacterWithInnerBody`, `CharacterId`,
   `CharacterVirtualSettings` and `ExtendedUpdateSettings` with Jolt's own defaults, `updateCharacter` and
-  `extendedUpdateCharacter`, the ground's state, position, normal, velocity and body, `characterContacts`, and every
-  character meeting every other.
+  `extendedUpdateCharacter`, the ground's state, position, normal, velocity and body, `characterContacts`,
+  `refreshCharacterContacts` for a character set somewhere new, and every character meeting every other.
 - Queries: `castRay` and `castShape`, each answering the closest hit as a `RayHit` or a `ShapeHit`, through a
   `QueryFilter` made as a layer, by the system's `Layers`, or over a `LayerSet`, with bodies ignored.
-- The tests: 163 cases natively and 162 on wasm, a fixed scene's hash, two characters in it and rays and swept shapes
+- The tests: 166 cases natively and 165 on wasm, a fixed scene's hash, two characters in it and rays and swept shapes
   cast through it, held on every leg and at three thread counts, and each of the package's panics run on its own on
   every leg.
 
@@ -31,3 +35,7 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Seeded on kama 0.9.1068 (2026-12-05), kyoten's pin.
 - macOS arm64 held (2026-12-06): every leg green on the Mac on kyoten's pin 0.9.1073, the scene's hash equal to the one
   recorded on Windows, and Jolt's contact-constraint ceiling the same as x86-64's.
+- Needs kama 0.9.1113 or later: kama 0.9.1112 renamed std::math's types (`F32Vec3`, `F32Quat`), which the API names.
+- Published with kama 0.9.1118, the first release at that floor. The tests were green on it on macOS arm64, natively
+  and on wasm, debug and release. CI was green on Linux x86-64, Windows x86-64 and macOS arm64 on 0.9.1113.
+- First-party, as every `@kama/*` package is (the owner, 2026-12-10).

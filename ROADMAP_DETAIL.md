@@ -23,16 +23,3 @@ box under 10 cm on any side, such as a level's thin wall (found by kyoten's phys
 **Open, asked when it comes up:** a triangle mesh in Jolt is for static bodies, colliding with neither another mesh
 nor a height field; whether a level's moving props are convex hulls made from their meshes or compounds of boxes is the
 level's question, measured on A2's level.
-
-<a id="publish"></a>
-## JOLT-10: the first publish
-
-**Needs:**
-- kama's ruling on whether `@kama/jolt` is first-party, relayed by the owner. *Ruled first-party on 2026-12-10*
-  ([AGENTS.jolt.md](AGENTS.jolt.md#decided), 1); kama's docs do not record it yet, a gap filed in `KAMA_GAPS.md`;
-- `tests/` green on every target the package claims: Linux x86-64, Windows x86-64 and macOS arm64, natively and on
-  wasm. *CI green on all three on 0.9.1113 (374baf0)*; to be run again on the kama release it publishes with;
-- the README and the description written for the registry, its `debug.optimize` advice included. *The README's
-  "Using it", 2026-12-10: the dependency, `debug.optimize`, and an example that builds and runs.*
-- a kama release at the floor, 0.9.1113, or later: the registry's index carries no floor, so a version published
-  above the newest release fails every consumer's install.
