@@ -69,8 +69,9 @@ on the new compiler, that moves the pin and raises every manifest's `"kama"` min
    jolt is probably fine for the package that is a jolt wrapper for kama assuming jolt is open source and commercil
    friendly"; both are MIT, `third_party/*/LICENSE`).
    - **Home:** `kama-jolt`, seeded locally; the owner created `cosmic-canopy/kama-jolt` and added the remote the same
-     day, and `main` was pushed. Whether it is
-     first-party is kama's to rule, relayed by the owner.
+     day, and `main` was pushed.
+   - **First-party,** the owner ruled on 2026-12-10, as every `@kama/*` package is ("all of these are first party
+     btw the kama packages"). kama's docs do not record it yet (`KAMA_GAPS.md`, KJOLT-2).
    - **What it binds:** bodies, shapes, the character controller and queries, under Jolt's own names
      (`PhysicsSystem`, `BodyCreationSettings`, `MotionType`, object and broad-phase layers), so Jolt's documentation
      reads across, with ownership in kama's types: one `PhysicsSystem` owns every Jolt object and hands out `BodyId`s.

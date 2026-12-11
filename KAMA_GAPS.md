@@ -5,9 +5,29 @@ it names. Never edit `../kama` from here: this file is how kama hears about it, 
 
 **Current compiler:** kama 0.9.1068+g41baf742 (kyoten's pin; seeded on it, 2026-12-05).
 
-Ids are `KJOLT-<n>` and are permanent. **Next id: KJOLT-2**
+Ids are `KJOLT-<n>` and are permanent. **Next id: KJOLT-3**
 
 ## Open
+
+### KJOLT-2: kama's docs never name `@kama/jolt`, nor record it as first-party
+
+**Found** 2026-12-10, while preparing the first publish (JOLT-10). **Checked** against kama's `docs/` and `README.md`
+at the tag `v0.9.1118`, with `git grep -o -E "@kama/[a-z_]+"`. This is a gap in kama's docs, not its compiler, so no
+program reduces it.
+
+The owner ruled on 2026-12-10 that `@kama/jolt` is first-party, as every `@kama/*` package is ("all of these are first
+party btw the kama packages"). kama's docs name sixteen `@kama/` packages. They record six as first-party, each with
+its ruling: `@kama/gpu` (KR-25), `@kama/window` (KR-26), `@kama/graphics` (KR-309, ruled 2026-11-04), `@kama/http`
+(KR-173), `@kama/tls` and `@kama/xr`. They never name `@kama/jolt`. This package's JOLT-10 waited on that ruling, which
+had no place in kama's docs to be read from.
+
+**Proposed,** kama's to decide:
+- record this ruling as the others are recorded, in `docs/ROADMAP.md`, beside KR-309's; or
+- state once, in kama's docs, that every `@kama/*` package is first-party: the registry already admits `@kama/*`
+  alone, as the curated official scope. A new package then needs no ruling of its own.
+
+**Workaround here:** none is needed. The owner's ruling is relayed in [AGENTS.jolt.md](AGENTS.jolt.md#decided) (1),
+and JOLT-10 publishes on it.
 
 ### KJOLT-1: a `csources` entry's folder is on the include path of every file in the program
 
