@@ -5,6 +5,7 @@
   "kama": ">=0.9.1113",
   "description": "@kama/jolt's tests: every case on every leg, and a fixed scene's hash equal on all of them",
   "entry": "src/main.kama",
+  "reproducible-float": true,
   "emSettings": { "ALLOW_MEMORY_GROWTH": 1 },
   "modules": {
     ".": { "visibility": "internal" }

@@ -24,6 +24,8 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The determinism scene gains a kinematic paddle, a dense cube, a ball of a given mass, pushes, velocities set and a
   teleport, and its hash is re-recorded.
+- SPEC § Determinism names a program's own arithmetic as a condition of the same bits: kama's `reproducible-float`,
+  declared by the program, as the tests program now declares it.
 
 ## [0.1.0] — 2026-12-10
 

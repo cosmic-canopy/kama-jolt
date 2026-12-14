@@ -57,8 +57,11 @@ or at a point, a shape's density, a mass given, the motion type read back, and a
 anew ([SPEC.md](SPEC.md) § Bodies and § Characters). 44 new cases, red first through kama check's refusal of each
 missing call, in a weightless system with every value worked by hand; three new misuses; and the determinism scene's
 moving bodies, a kinematic paddle, a dense cube, a ball of a given mass, pushes, velocities set and a teleport, its
-`SCENE_HASH` re-recorded as 15389305762232988655 and held on every leg and at 1, 4 and the default worker threads. The
-gate green on Windows: 210 cases natively and 209 on wasm, each debug and release, and the 18 misuses each ended by
+`SCENE_HASH` re-recorded as 15389305762232988655 on Windows and held at 1, 4 and the default worker threads. CI then
+found it held on wasm everywhere but not natively on Linux and macOS: the scene's own maths, the paddle's turn from
+`F32Quat.fromAxisAngle`, took its sine and cosine from each platform's libm, and a macOS release build fused a
+multiply and an add. The tests program now declares kama's `reproducible-float` (§ Settled), the hash unchanged on
+Windows' four legs. The gate green on Windows: 210 cases natively and 209 on wasm, each debug and release, and the 18 misuses each ended by
 its panic. Mutations: 37 of 37 caught, on a worktree of the commit, the three panics' removals each by the misuse leg;
 one, the contacts refreshed in place of the ground's velocity read, first survived and sharpened its case, the platform
 taken from under the walker still its ground. Left in the row: object layers by group and mask, opened
@@ -246,6 +249,13 @@ Each is the conventional path or the only one that builds, reported to the owner
   mass of the `MassProperties` it is handed, so the binding never spells joltc's `JPH_MassProperties` and its inertia
   matrix. Offered upstream with the seam's other pieces. A mass not above 0 or not finite is refused as `MassRefused`
   before anything is made, as a shape's size is: Jolt asserts on it, and with asserts off would divide by it.
+- **The package does not declare kama's `reproducible-float`; a program that wants the same bits does,** as the tests
+  program does and kyoten's physics adapter does (SPEC.md § Determinism). The package's own code does no arithmetic
+  that reaches Jolt: it passes values through, tests finiteness by `x - x`, and reads Jolt's defaults from Jolt, whose
+  C++ the package's `cxxflags` compile with `-ffp-contract=off`. The key applies to the whole program, its fused
+  multiply-adds off and musl's maths in place of the platform's (kama's `docs/targets.md`), so declared here it would
+  cost every program on the package, one that never needs the same bits included. Found by CI on 2026-12-14
+  (JOLT-13), when the scene's own sines and a fused multiply-add moved its hash natively on Linux and macOS.
 - **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
   `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
   and the object-layer pair filter decides every pair, so the steps and the hash are the same. For queries, likewise:

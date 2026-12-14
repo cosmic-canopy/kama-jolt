@@ -238,6 +238,13 @@ every character's state, and what 29 rays and two swept shapes then meet is reco
 Jolt's own conditions hold for a program: the same calls in the same order; and what Jolt answers in no fixed order
 (broad-phase query results, contact callbacks, its list of active bodies) sorted before it decides anything.
 
+**A program's own arithmetic must give the same bits too:** kama's `reproducible-float`, declared in the program's
+manifest, as the tests program declares it. Without it, `sin`, `cos` and the rest of `std::math`'s functions that
+are not correctly rounded are each platform's own, and an arm64 release build may fuse a multiply and an add, so a
+value the program computes and hands Jolt, such as a rotation from an angle or a target along a path, can differ in
+its last bit between targets, and the simulation with it. The package does not declare it: its own code does no
+arithmetic that reaches Jolt, and the key applies to the whole program.
+
 ## What is built in
 
 Jolt Physics v5.6.0 and joltc `886e088`, vendored by `tools/vendor-jolt.sh` and compiled by kama from source on every
