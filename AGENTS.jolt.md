@@ -148,6 +148,25 @@ on the new compiler, that moves the pin and raises every manifest's `"kama"` min
    - **Whether a program's player carries one is the program's:** kyoten's physics module decides for its player at
      its step 12.
 
+7. **Decided on 2026-12-14: object layers by group and mask, with no fixed count** (kyoten's owner, its
+   `docs/design/physics.md` § Decided, 2026-12-14, question 27, (B): "I will take your rec", after asking for "as
+   many as reasonably possible").
+   - **What it is:** a body is in a set of groups and meets a set of groups, and two bodies meet when each one's groups
+     share one with the other's mask, Jolt's `ObjectLayerPairFilterMask` rule, Avian's, Rapier's default and Box2D
+     v3's.
+   - **How:** the system gives each distinct pair of sets a program uses one of Jolt's object layers, and keeps one
+     bit for each pair of them, read by a pair filter of the seam's own. So a pair test is one bit read at any count,
+     as Jolt's `ObjectLayerPairFilterTable` reads one.
+   - **Sets change at run time:** a pair of sets is added between steps, under the system's one-thread rule.
+   - **The table `Layers` holds today is the same mechanism,** a layer whose row names the layers it meets.
+   - **Why not Jolt's mask filter:** it splits a 32-bit object layer in half (`cNumBits = JPH_OBJECT_LAYER_BITS / 2`),
+     so it holds 16 groups, half of Godot's, Avian's, Rapier's or Bullet's 32, where Box2D v3 holds 64.
+   - **Cost:** the table grows with the square of the pairs of sets in use, about 1.25 KB at 100 and 125 KB at 1,000.
+     A set is one word per 64 groups.
+   - **A set is kama's `std::collections::BitSet`,** which answers neither whether two sets share a bit nor equality
+     and hashing (kyoten's KAMA_GAPS.md, KY-86). The binding works around both when a pair of sets is first used, a
+     copy per shared-bit test and `isSubsetOf` both ways for equality: a stopgap, named, until kama gives both.
+
 ## Settled while building, under the decisions above
 
 Each is the conventional path or the only one that builds, reported to the owner with the session's record.

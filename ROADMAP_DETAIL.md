@@ -36,7 +36,7 @@ level's question, measured on A2's level.
 - a character's ground velocity read anew (`UpdateGroundVelocity`), for ground the program moves;
 - object layers by group and mask (`ObjectLayerPairFilterMask`) beside the table `Layers` holds today, so a body may be in several layers and name those it meets.
 
-**Open, asked when it comes up:** how many layers a mask holds in joltc's object layer, measured: Jolt's `ObjectLayerPairFilterMask` holds 16 groups in a 32-bit layer.
+**Decided** (AGENTS.jolt.md § Decided, 7; kyoten's question 27, 2026-12-14): no fixed count. Jolt's `ObjectLayerPairFilterMask` holds 16 groups in a 32-bit layer, so each distinct pair of sets a program uses is one of Jolt's object layers, tested by one bit of a table of the seam's own, as Jolt's `ObjectLayerPairFilterTable` tests one.
 
 <a id="motion-changed"></a>
 ## JOLT-14: a motion changed while the program runs
