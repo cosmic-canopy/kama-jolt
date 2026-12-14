@@ -81,6 +81,17 @@ import {
     jolt::native::JPH_BodyInterface_GetLinearVelocity,
     jolt::native::JPH_BodyInterface_GetAngularVelocity,
     jolt::native::JPH_BodyInterface_IsActive,
+    jolt::native::JPH_BodyInterface_GetMotionType,
+    jolt::native::JPH_BodyInterface_MoveKinematic,
+    jolt::native::JPH_BodyInterface_SetPositionAndRotation,
+    jolt::native::JPH_BodyInterface_SetLinearVelocity,
+    jolt::native::JPH_BodyInterface_SetAngularVelocity,
+    jolt::native::JPH_BodyInterface_AddForce,
+    jolt::native::JPH_BodyInterface_AddForce2,
+    jolt::native::JPH_BodyInterface_AddTorque,
+    jolt::native::JPH_BodyInterface_AddImpulse,
+    jolt::native::JPH_BodyInterface_AddImpulse2,
+    jolt::native::JPH_BodyInterface_AddAngularImpulse,
     jolt::native::JPH_CharacterBase_Destroy,
     jolt::native::JPH_CharacterVsCharacterCollision_CreateSimple,
     jolt::native::JPH_CharacterVsCharacterCollisionSimple_AddCharacter,
@@ -97,6 +108,7 @@ import {
     jolt::native::JPH_CharacterVirtual_Update,
     jolt::native::JPH_CharacterVirtual_ExtendedUpdate,
     jolt::native::JPH_CharacterVirtual_RefreshContacts,
+    jolt::native::JPH_CharacterVirtual_UpdateGroundVelocity,
     jolt::native::JPH_CharacterVirtual_GetNumActiveContacts,
     jolt::native::JPH_CharacterVirtual_GetActiveContact,
     jolt::native::JPH_CharacterBase_GetGroundState,
@@ -108,6 +120,7 @@ import {
     jolt::native::jolt_seam_concurrency,
     jolt::native::jolt_seam_cast_ray,
     jolt::native::jolt_seam_cast_shape,
+    jolt::native::jolt_seam_body_settings_mass,
 };
 
 export { PhysicsSystem };
@@ -190,10 +203,15 @@ type resource PhysicsSystem {
     }
 
     // Makes a body of `shape` and adds it, active if it moves: Jolt never activates a static body
-    // (BodyInterface::AddBody). The body keeps its own reference to the shape.
+    // (BodyInterface::AddBody). The body keeps its own reference to the shape. A mass given not above 0, or not finite,
+    // is refused as `MassRefused`, and nothing is added.
     public unsafe fn Result<BodyId, PhysicsError> addBody(const ref Shape shape, BodyCreationSettings settings)
     {
         if (settings.objectLayer >= this.layerCount) { panic(msg: "PhysicsSystem.addBody: no such object layer"); }
+        match (settings.mass) {
+            case Some(value: m): { if (!aboveZero(x: m)) { return Result::Err(error: PhysicsError::MassRefused); } }
+            case None: { }
+        };
         JPH_Vec3 p = JPH_Vec3.of(x: settings.position.x, y: settings.position.y, z: settings.position.z);
         JPH_Quat r = JPH_Quat.of(x: settings.rotation.x, y: settings.rotation.y, z: settings.rotation.z,
             w: settings.rotation.w);
@@ -201,6 +219,10 @@ type resource PhysicsSystem {
             motionType: joltMotion(m: settings.motionType), objectLayer: settings.objectLayer);
         JPH_BodyCreationSettings_SetFriction(settings: bcs, value: settings.friction);
         JPH_BodyCreationSettings_SetRestitution(settings: bcs, value: settings.restitution);
+        match (settings.mass) {
+            case Some(value: m): { jolt_seam_body_settings_mass(settings: bcs, mass: m); }
+            case None: { }
+        };
         uint32 id = JPH_BodyInterface_CreateAndAddBody(bodyInterface: this.bodies, settings: bcs,
             activationMode: JPH_Activation::JPH_Activation_Activate);
         JPH_BodyCreationSettings_Destroy(settings: bcs);
@@ -264,6 +286,104 @@ type resource PhysicsSystem {
     public unsafe const fn bool isActive(BodyId body)
     {
         return JPH_BodyInterface_IsActive(bodyInterface: this.bodies, bodyID: body.raw());
+    }
+
+    // Its motion type, as made. A body the system does not hold reads as `Static`, as Jolt answers.
+    public unsafe const fn MotionType motionType(BodyId body)
+    {
+        return motionOf(m: JPH_BodyInterface_GetMotionType(bodyInterface: this.bodies, bodyID: body.raw()));
+    }
+
+    // ---- moving bodies ---------------------------------------------------------------------------------------------
+    // Each a call of Jolt's `BodyInterface`, under its name. A body the system does not hold is left alone, as Jolt
+    // leaves it, but by `moveKinematic`, which panics.
+
+    // Gives a body that moves the velocities that take it to `targetPosition`, turned to `targetRotation`, in
+    // `deltaTime` seconds, Jolt's `MoveKinematic`: the next step of that length moves it there, pushing what is in its
+    // way. It goes on at those velocities until it is moved again, so a program moves a kinematic body each step, to
+    // where it stands if it is to stand still. Called for a static body, a body the system does not hold, or a time not
+    // above 0 or not finite, it panics: Jolt would read a static body's missing motion, and divide by the time.
+    public unsafe fn void moveKinematic(BodyId body, F32Vec3 targetPosition, F32Quat targetRotation, float32 deltaTime)
+    {
+        if (this.motionType(body: body) == MotionType::Static) {
+            panic(msg: "PhysicsSystem.moveKinematic: no body that moves, static or not this system's");
+        }
+        if (!aboveZero(x: deltaTime)) { panic(msg: "PhysicsSystem.moveKinematic: a time not above 0, or not finite"); }
+        JPH_Vec3 p = toJolt(v: targetPosition);
+        JPH_Quat r = JPH_Quat.of(x: targetRotation.x, y: targetRotation.y, z: targetRotation.z, w: targetRotation.w);
+        JPH_BodyInterface_MoveKinematic(bodyInterface: this.bodies, bodyId: body.raw(), targetPosition: addr(of: p),
+            targetRotation: addr(of: r), deltaTime: deltaTime);
+    }
+
+    // Puts a body at `position`, turned by `rotation`, at once, meeting nothing between: Jolt's
+    // `SetPositionAndRotation`. A body that moves is woken; a static one is never active.
+    public unsafe fn void setPositionAndRotation(BodyId body, F32Vec3 position, F32Quat rotation)
+    {
+        JPH_Vec3 p = toJolt(v: position);
+        JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
+        JPH_BodyInterface_SetPositionAndRotation(bodyInterface: this.bodies, bodyId: body.raw(), position: addr(of: p),
+            rotation: addr(of: r), activationMode: JPH_Activation::JPH_Activation_Activate);
+    }
+
+    // Sets a body's linear velocity, its angular velocity left. Jolt leaves a static body still, and moves a kinematic
+    // one by its velocity. A velocity not zero wakes the body.
+    public unsafe fn void setLinearVelocity(BodyId body, F32Vec3 velocity)
+    {
+        JPH_Vec3 v = toJolt(v: velocity);
+        JPH_BodyInterface_SetLinearVelocity(bodyInterface: this.bodies, bodyID: body.raw(), velocity: addr(of: v));
+    }
+
+    // Sets a body's angular velocity, in radians a second about each axis, its linear velocity left; as
+    // `setLinearVelocity`.
+    public unsafe fn void setAngularVelocity(BodyId body, F32Vec3 velocity)
+    {
+        JPH_Vec3 v = toJolt(v: velocity);
+        JPH_BodyInterface_SetAngularVelocity(bodyInterface: this.bodies, bodyId: body.raw(), angularVelocity: addr(of: v));
+    }
+
+    // PUSHES. A force and a torque, in N and N·m, are spread over the next step and spent by it, each added to what
+    // was added before; an impulse and an angular impulse, in N·s and N·m·s, change the velocities at once. Each wakes
+    // the body. Jolt pushes only a dynamic body: a kinematic one moves only as it is told, and a static one never.
+
+    public unsafe fn void addForce(BodyId body, F32Vec3 force)
+    {
+        JPH_Vec3 f = toJolt(v: force);
+        JPH_BodyInterface_AddForce(bodyInterface: this.bodies, bodyId: body.raw(), force: addr(of: f));
+    }
+
+    // A force at `point` in world space: the force, and the torque it makes about the body's centre of mass.
+    public unsafe fn void addForceAt(BodyId body, F32Vec3 force, F32Vec3 point)
+    {
+        JPH_Vec3 f = toJolt(v: force);
+        JPH_Vec3 at = toJolt(v: point);
+        JPH_BodyInterface_AddForce2(bodyInterface: this.bodies, bodyId: body.raw(), force: addr(of: f), point: addr(of: at));
+    }
+
+    public unsafe fn void addTorque(BodyId body, F32Vec3 torque)
+    {
+        JPH_Vec3 t = toJolt(v: torque);
+        JPH_BodyInterface_AddTorque(bodyInterface: this.bodies, bodyId: body.raw(), torque: addr(of: t));
+    }
+
+    public unsafe fn void addImpulse(BodyId body, F32Vec3 impulse)
+    {
+        JPH_Vec3 j = toJolt(v: impulse);
+        JPH_BodyInterface_AddImpulse(bodyInterface: this.bodies, bodyId: body.raw(), impulse: addr(of: j));
+    }
+
+    // An impulse at `point` in world space: the impulse, and the angular impulse it makes about the body's centre of
+    // mass.
+    public unsafe fn void addImpulseAt(BodyId body, F32Vec3 impulse, F32Vec3 point)
+    {
+        JPH_Vec3 j = toJolt(v: impulse);
+        JPH_Vec3 at = toJolt(v: point);
+        JPH_BodyInterface_AddImpulse2(bodyInterface: this.bodies, bodyId: body.raw(), impulse: addr(of: j), point: addr(of: at));
+    }
+
+    public unsafe fn void addAngularImpulse(BodyId body, F32Vec3 angularImpulse)
+    {
+        JPH_Vec3 l = toJolt(v: angularImpulse);
+        JPH_BodyInterface_AddAngularImpulse(bodyInterface: this.bodies, bodyId: body.raw(), angularImpulse: addr(of: l));
     }
 
     // ---- characters --------------------------------------------------------------------------------------------------
@@ -364,6 +484,14 @@ type resource PhysicsSystem {
         Held h = this.characters[this.slotOf(character: character)];
         JPH_CharacterVirtual_RefreshContacts(character: cast<UnsafePtr>(h.handle), layer: h.layer, system: this.system,
             bodyFilter: null, shapeFilter: null);
+    }
+
+    // Reads anew the velocity of the body `character` stands on, Jolt's `UpdateGroundVelocity`, without looking for
+    // contacts: for after a step that moved the ground or changed its speed, a body the program moves, so the program's
+    // next velocity for the character starts from the ground's as it is now. `characterGroundVelocity` answers it.
+    public unsafe fn void updateCharacterGroundVelocity(CharacterId character)
+    {
+        JPH_CharacterVirtual_UpdateGroundVelocity(character: this.characterAt(character: character));
     }
 
     public unsafe const fn F32Quat characterRotation(CharacterId character)
@@ -580,6 +708,14 @@ type value Held {
 }
 
 fn JPH_Vec3 toJolt(F32Vec3 v) { return JPH_Vec3.of(x: v.x, y: v.y, z: v.z); }
+
+// Whether `x` is above 0 and finite, as shape.kama's `sizeAbove` asks of a size: infinity minus itself is not a
+// number, as NaN minus itself is, so `d` is 0 only for a finite `x`; and a NaN is above nothing.
+fn bool aboveZero(float32 x)
+{
+    float32 d = x - x;
+    return x > 0.0 && d == 0.0;
+}
 
 fn F32Vec3 fromJolt(JPH_Vec3 v) { return F32Vec3.of(x: v.x, y: v.y, z: v.z); }
 

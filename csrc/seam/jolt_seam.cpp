@@ -7,8 +7,9 @@
 // 2. WHAT JOLTC LACKS (§ Decided, 2), each reported upstream: the job system's concurrency, and Jolt's ceilings on a
 //    system's capacities; Jolt's own defaults for a character and its extended update, which joltc's
 //    JPH_CharacterVirtualSettings_Init reads only by making an EmptyShape it never frees; a character made from its
-//    settings in two halves, since kama cannot name their `base` member, `base` being a kama keyword; and a ray and a
-//    shape cast whose filters are made per call, since joltc's casts take its filters as process-wide callbacks.
+//    settings in two halves, since kama cannot name their `base` member, `base` being a kama keyword; a ray and a
+//    shape cast whose filters are made per call, since joltc's casts take its filters as process-wide callbacks; and a
+//    body's mass given alone, its inertia scaled to it.
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/JobSystem.h>
@@ -275,4 +276,12 @@ extern "C" void jolt_seam_extended_update_defaults(JPH_ExtendedUpdateSettings* s
 	settings->walkStairsStepForwardTest = jolt.mWalkStairsStepForwardTest;
 	settings->walkStairsCosAngleForwardContact = jolt.mWalkStairsCosAngleForwardContact;
 	settings->walkStairsStepDownExtra = jolt_seam_vec3(jolt.mWalkStairsStepDownExtra);
+}
+
+extern "C" void jolt_seam_body_settings_mass(JPH_BodyCreationSettings* settings, float mass)
+{
+	JPH_MassProperties given = {};
+	given.mass = mass;
+	JPH_BodyCreationSettings_SetMassPropertiesOverride(settings, &given);
+	JPH_BodyCreationSettings_SetOverrideMassProperties(settings, JPH_OverrideMassProperties_CalculateInertia);
 }

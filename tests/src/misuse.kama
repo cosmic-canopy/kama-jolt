@@ -24,6 +24,7 @@ import {
     jolt::ShapeHit,
     makeSystem,
     makeShape,
+    addBody as addBodyOrStop,
     addWalker,
     walkerShape,
     walkerSettings,
@@ -31,7 +32,7 @@ import {
 
 export { listMisuses, runMisuse };
 
-comptime int32 MISUSES = 15;
+comptime int32 MISUSES = 18;
 
 fn string misuseName(int32 i) {
     if (i == 0) { return "layers-none"; }
@@ -48,7 +49,10 @@ fn string misuseName(int32 i) {
     if (i == 11) { return "character-of-another-system"; }
     if (i == 12) { return "character-invalid"; }
     if (i == 13) { return "query-as-layer"; }
-    return "query-layer-set";
+    if (i == 14) { return "query-layer-set"; }
+    if (i == 15) { return "move-kinematic-static"; }
+    if (i == 16) { return "move-kinematic-removed"; }
+    return "move-kinematic-no-time";
 }
 
 fn string misuseMessage(int32 i) {
@@ -62,6 +66,8 @@ fn string misuseMessage(int32 i) {
     if (i == 8 || i == 9) { return "PhysicsSystem.addCharacterWithInnerBody: no such object layer"; }
     if (i == 13) { return "PhysicsSystem: a query as a layer names no such object layer"; }
     if (i == 14) { return "PhysicsSystem: a query over a set of layers names no such object layer"; }
+    if (i == 15 || i == 16) { return "PhysicsSystem.moveKinematic: no body that moves, static or not this system's"; }
+    if (i == 17) { return "PhysicsSystem.moveKinematic: a time not above 0, or not finite"; }
     return "PhysicsSystem: no such character, removed or never this system's";
 }
 
@@ -163,6 +169,34 @@ fn uint8 runMisuse(const ref string name) {
         Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
         Optional<ShapeHit> h = system.castShape(shape: ball, position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
             rotation: F32Quat.identity(), direction: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0), filter: f);
+    }
+    if (name == "move-kinematic-static") {
+        PhysicsSystem system = twoLayers();
+        Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+        BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: F32Quat.identity(), motionType: MotionType::Static, objectLayer: 0);
+        BodyId b = addBodyOrStop(system: ref system, shape: cube, settings: s);
+        system.moveKinematic(body: b, targetPosition: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0), targetRotation: F32Quat.identity(),
+            deltaTime: 1.0 / 60.0);
+    }
+    if (name == "move-kinematic-removed") {
+        PhysicsSystem system = twoLayers();
+        Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+        BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: F32Quat.identity(), motionType: MotionType::Kinematic, objectLayer: 1);
+        BodyId b = addBodyOrStop(system: ref system, shape: cube, settings: s);
+        system.removeBody(body: b);
+        system.moveKinematic(body: b, targetPosition: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0), targetRotation: F32Quat.identity(),
+            deltaTime: 1.0 / 60.0);
+    }
+    if (name == "move-kinematic-no-time") {
+        PhysicsSystem system = twoLayers();
+        Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+        BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: F32Quat.identity(), motionType: MotionType::Kinematic, objectLayer: 1);
+        BodyId b = addBodyOrStop(system: ref system, shape: cube, settings: s);
+        system.moveKinematic(body: b, targetPosition: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0), targetRotation: F32Quat.identity(),
+            deltaTime: 0.0);
     }
     println(s: "jolt misuse ${name}: returned, which no misuse may");
     return 3;

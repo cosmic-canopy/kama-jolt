@@ -679,6 +679,52 @@ fn void refreshCases(ref Run run) {
         why: "ground ${ontoCode} refreshed, ${ontoStaleCode} not");
 }
 
+// A walker standing on a kinematic platform 4 m square, its top at y = 0, the platform moved +X at 2 m/s each step for
+// 30 steps; then moved at 5 m/s over one more step, the walker not updated. The ground's velocity as of the walker's last
+// update, then after `updateCharacterGroundVelocity` when `update`, and whether the walker stood on the platform.
+fn F32Vec3 platformGround(bool update, ref F32Vec3 before, ref bool onPlatform) {
+    float32 dt = 1.0 / 60.0;
+    PhysicsSystem system = freshSystem();
+    Shape slab = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 2.0, y: 0.1, z: 2.0)));
+    BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.of(x: 0.0, y: -0.1, z: 0.0),
+        rotation: F32Quat.identity(), motionType: MotionType::Kinematic, objectLayer: 1);
+    BodyId platform = addBody(system: ref system, shape: slab, settings: s);
+    CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+    for (int32 i = 0; i < 30; i = i + 1) {
+        F32Vec3 p = system.position(body: platform);
+        system.moveKinematic(body: platform, targetPosition: F32Vec3.of(x: p.x + 2.0 * dt, y: p.y, z: p.z),
+            targetRotation: F32Quat.identity(), deltaTime: dt);
+        driveCharacter(system: ref system, c: c, walk: F32Vec3.zero(), extended: true);
+        StepReport r = system.step(deltaTime: dt, collisionSteps: 1);
+    }
+    onPlatform = system.characterGroundBody(character: c).equals(other: platform);
+    F32Vec3 q = system.position(body: platform);
+    system.moveKinematic(body: platform, targetPosition: F32Vec3.of(x: q.x + 5.0 * dt, y: q.y, z: q.z),
+        targetRotation: F32Quat.identity(), deltaTime: dt);
+    StepReport last = system.step(deltaTime: dt, collisionSteps: 1);
+    before = system.characterGroundVelocity(character: c);
+    if (update) { system.updateCharacterGroundVelocity(character: c); }
+    return system.characterGroundVelocity(character: c);
+}
+
+fn void groundVelocityCases(ref Run run) {
+    F32Vec3 before = F32Vec3.zero();
+    bool onPlatform = false;
+    F32Vec3 updated = platformGround(update: true, before: ref before, onPlatform: ref onPlatform);
+    F32Vec3 staleBefore = F32Vec3.zero();
+    bool staleOn = false;
+    F32Vec3 stale = platformGround(update: false, before: ref staleBefore, onPlatform: ref staleOn);
+    run.check(name: "character: on a platform the program moves, the ground's velocity is the platform's as of the walker's last update",
+        ok: onPlatform && nearVec(a: before, b: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), within: 0.0001),
+        why: "on the platform ${onPlatform}, the ground at (${before.x}, ${before.y}, ${before.z})");
+    run.check(name: "character: the platform sped up after that update, updateCharacterGroundVelocity reads its new velocity",
+        ok: nearVec(a: updated, b: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0), within: 0.0001),
+        why: "the ground at (${updated.x}, ${updated.y}, ${updated.z})");
+    run.check(name: "character: with no updateCharacterGroundVelocity, the ground's velocity stays as of the walker's last update",
+        ok: staleOn && nearVec(a: stale, b: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), within: 0.0001),
+        why: "on the platform ${staleOn}, the ground at (${stale.x}, ${stale.y}, ${stale.z})");
+}
+
 fn bool ledgeWalkInAir(ExtendedUpdateSettings settings) {
     PhysicsSystem system = freshSystem();
     BodyId ground = addFloor(system: ref system);
@@ -874,6 +920,7 @@ fn void characterCases(ref Run run) {
     idCases(run: ref run);
     placeCases(run: ref run);
     refreshCases(run: ref run);
+    groundVelocityCases(run: ref run);
     floorCases(run: ref run);
     fallCases(run: ref run);
     wallCases(run: ref run);

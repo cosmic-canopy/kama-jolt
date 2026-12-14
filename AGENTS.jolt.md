@@ -51,6 +51,17 @@ natively and 165 on wasm, each debug and release, and the 15 misuses each ended 
 Windows and macOS on the 0.9.1113 pin. A published version is permanent: a fix is a new version, never a changed one.
 The registry's description is kama.json's, and the README is the one the registry shows.
 
+**JOLT-13's first part, a moving body's controls, is built (2026-12-14, the Windows box, on kyoten's pin 0.9.1152),**
+as 0.1.1, not yet published: a kinematic move, a teleport, velocities set, forces, torques and impulses at the centre
+or at a point, a shape's density, a mass given, the motion type read back, and a character's ground velocity read
+anew ([SPEC.md](SPEC.md) § Bodies and § Characters). 43 new cases, red first through kama check's refusal of each
+missing call, in a weightless system with every value worked by hand; three new misuses; and the determinism scene's
+moving bodies, a kinematic paddle, a dense cube, a ball of a given mass, pushes, velocities set and a teleport, its
+`SCENE_HASH` re-recorded as 15389305762232988655 and held on every leg and at 1, 4 and the default worker threads. The
+gate green on Windows: 209 cases natively and 208 on wasm, each debug and release, and the 18 misuses each ended by
+its panic. Mutations: run after the commit, on a worktree. Left in the row: object layers by group and mask, opened
+with its question to the owner.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,
@@ -190,8 +201,30 @@ Each is the conventional path or the only one that builds, reported to the owner
   them.
 - **A hit names its body, never a character:** a program that wants the character compares the body with
   `characterInnerBody`, or keeps its own map, as kyoten's physics module will.
-- **No `updateGroundVelocity` yet:** Jolt's cheap refresh of the ground's velocity after a step matters only on ground
-  that moves between one update and the next, a body the program moves, which the package cannot move yet.
+- **`updateCharacterGroundVelocity` is the program's to call, after the step,** as Jolt leaves `UpdateGroundVelocity`
+  to its caller: it matters only on ground that moves between one update and the next, a body the program moves, and
+  costs a body lock per character. Bound with the moving bodies (JOLT-13), which made such ground.
+- **A body is moved by Jolt's `BodyInterface` calls, each under its name** (JOLT-13): `moveKinematic`,
+  `setPositionAndRotation`, `setLinearVelocity`, `setAngularVelocity`, `addForce`, `addTorque`, `addImpulse`,
+  `addAngularImpulse`, and Jolt's two overloads at a point as `addForceAt` and `addImpulseAt`, since kama has no
+  overloading. Jolt's combined calls (`SetLinearAndAngularVelocity`, `AddForceAndTorque`,
+  `AddLinearAndAngularVelocity`, `SetPositionRotationAndVelocity`) are not bound: each does what two of these do, and
+  kama keeps one way to do a thing.
+- **Jolt pushes only a dynamic body, and the binding follows it:** a force, torque or impulse on a kinematic or static
+  body is ignored, as `BodyInterface` ignores it, rather than refused, since a program pushing whatever a shot meets
+  should not first ask what it met.
+- **`moveKinematic` panics on a static body, a body the system does not hold, or a time not above 0 or not finite:**
+  Jolt only asserts that the body moves, and with its asserts off reads a static body's missing motion properties; it
+  divides by the time. Each is a program's mistake, as a layer out of range is, and each runs on the misuse leg. Every
+  other call leaves a body the system does not hold alone, as Jolt does.
+- **A teleport always wakes a body that moves** (`EActivation::Activate`): one left asleep where it was put would hang
+  in the air until something touched it.
+- **Density is the shape's, as Jolt has it** (`ConvexShape::SetDensity`), not the body's: bodies of one shape share
+  it, so a program wanting two densities makes two shapes. A body takes its mass when made, and keeps it.
+- **A mass given goes through the seam** (`jolt_seam_body_settings_mass`): Jolt's `CalculateInertia` reads only the
+  mass of the `MassProperties` it is handed, so the binding never spells joltc's `JPH_MassProperties` and its inertia
+  matrix. Offered upstream with the seam's other pieces. A mass not above 0 or not finite is refused as `MassRefused`
+  before anything is made, as a shape's size is: Jolt asserts on it, and with asserts off would divide by it.
 - **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
   `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
   and the object-layer pair filter decides every pair, so the steps and the hash are the same. For queries, likewise:

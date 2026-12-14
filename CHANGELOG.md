@@ -5,6 +5,26 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A body that moves, moved (JOLT-13), each a call of Jolt's `BodyInterface` under its name: `moveKinematic`, a
+  kinematic body moved to a target over a step, pushing what is in its way; `setPositionAndRotation`, a teleport;
+  `setLinearVelocity` and `setAngularVelocity`; `addForce`, `addTorque`, `addImpulse` and `addAngularImpulse`, and
+  `addForceAt` and `addImpulseAt` at a point. Jolt pushes only a dynamic body. `moveKinematic` panics on a static body,
+  a body the system does not hold, or a time not above 0 or not finite.
+- `motionType(body)`, read back.
+- `Shape.setDensity` and `density()`, Jolt's 1,000 kg/m³ until set; one not above 0 or not finite refused as
+  `ShapeFailed`.
+- `BodyCreationSettings.mass`, a mass given in place of the one the shape's density gives, its inertia scaled to it;
+  one not above 0 or not finite refused as `PhysicsError::MassRefused`, a new kind.
+- `updateCharacterGroundVelocity`, Jolt's `UpdateGroundVelocity`: the velocity of the body a character stands on read
+  anew, for ground the program moves.
+
+### Changed
+
+- The determinism scene gains a kinematic paddle, a dense cube, a ball of a given mass, pushes, velocities set and a
+  teleport, and its hash is re-recorded.
+
 ## [0.1.0] — 2026-12-10
 
 The first version.

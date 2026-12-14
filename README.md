@@ -5,15 +5,15 @@ the web: rigid bodies, shapes, Jolt's character controller and queries, determin
 Jolt and its C API, [joltc](https://github.com/amerkoleci/joltc), are vendored and compiled by kama from source, with
 no CMake, so there is nothing to install on any target.
 
-**Status: a physics system, box, sphere and capsule shapes, bodies, characters, rays and swept shapes, and stepping
-are built.** A fixed scene's result is the same bit for bit natively and on wasm, debug and release. Tested on Linux
+**Status: a physics system, box, sphere and capsule shapes, bodies and how they move, characters, rays and swept
+shapes, and stepping are built.** A fixed scene's result is the same bit for bit natively and on wasm, debug and release. Tested on Linux
 x86-64, Windows x86-64 and macOS arm64, natively and on wasm under node. Needs **kama ≥ 0.9.1113**.
 [SPEC.md](SPEC.md) is what is built, [ROADMAP.md](ROADMAP.md) what comes next.
 
 ## Using it
 
 ```json
-"dependencies": { "@kama/jolt": { "version": "^0.1.0" } },
+"dependencies": { "@kama/jolt": { "version": "^0.1.1" } },
 "debug": { "optimize": ["jolt"] }
 ```
 

@@ -10,6 +10,7 @@ import {
     std::math::F32Quat,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
+    jolt::PhysicsError,
     jolt::Layers,
     jolt::Shape,
     jolt::BodyId,
@@ -37,9 +38,11 @@ import {
 
 export { determinismCases };
 
-// Recorded on Windows natively, debug, on 2026-12-05, when the scene's queries joined its hash, and held on every leg
-// since.
-comptime uint64 SCENE_HASH = 7629672648007984468;
+// Recorded on Windows natively, debug, on 2026-12-14, when JOLT-13's moving bodies joined the scene: a kinematic paddle,
+// a cube of its own density sent by a velocity set, a ball of a mass given pushed at a point and by forces, and a sphere
+// set somewhere else. Held on every leg since. Before it, 7629672648007984468 from 2026-12-05, when the scene's queries
+// joined its hash.
+comptime uint64 SCENE_HASH = 15389305762232988655;
 comptime int32 SCENE_STEPS = 240;
 
 type value Fnv {
@@ -58,8 +61,11 @@ type value Fnv {
 // The scene: a floor; a pyramid of ten boxes, four at its base; three spheres dropped onto it off its centre; a box
 // dropped turned onto its top, so the bodies meet at angles and the pyramid falls apart unevenly; and two characters
 // walking into it from either side, driven as Jolt's own character scene drives its own, one with an inner body, which
-// is hashed among the bodies. Then rays and swept shapes cast through what is left (`hashQueries`). `walkerX` is where
-// the one with an inner body ends, and `queryHits` how many of the queries met a body.
+// is hashed among the bodies. Since JOLT-13, bodies moved as a program moves them (`moveScene`): a kinematic paddle swept
+// through the pyramid along Z, turning as it goes; a cube of 3,000 kg/m³ sent into it by a velocity set; a ball given
+// 50 kg, pushed by an impulse at a point, then by a force and a torque for half a second; and the first of the dropped
+// spheres, set back above the pyramid once to fall again. Then rays and swept shapes cast through what is left
+// (`hashQueries`). `walkerX` is where the one with an inner body ends, and `queryHits` how many of the queries met a body.
 fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     PhysicsSettings settings = PhysicsSettings.defaults();
     settings.threads = threads;
@@ -87,9 +93,22 @@ fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     CharacterId solid = addSolidWalker(system: ref system, at: F32Vec3.of(x: -5.0, y: 0.0, z: 0.3));
     CharacterId plain = addWalker(system: ref system, at: F32Vec3.of(x: 5.0, y: 0.0, z: -0.3));
     bodies.add(item: system.characterInnerBody(character: solid));
+    Shape blade = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.15, y: 0.6, z: 1.2)));
+    BodyId paddle = addBody(system: ref system, shape: blade, settings: BodyCreationSettings.of(position: F32Vec3.of(x: 0.6, y: 0.6, z: -6.0),
+        rotation: F32Quat.identity(), motionType: MotionType::Kinematic, objectLayer: 1));
+    bodies.add(item: paddle);
+    Shape denseCube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    if (!denseOk(r: denseCube.setDensity(density: 3000.0))) { panic(msg: "the scene's dense cube was refused its density"); }
+    BodyId heavy = addBody(system: ref system, shape: denseCube, settings: dynamicAt(position: F32Vec3.of(x: 4.0, y: 0.5, z: 2.0), layer: 1));
+    bodies.add(item: heavy);
+    BodyCreationSettings light = dynamicAt(position: F32Vec3.of(x: -3.0, y: 0.4, z: -2.0), layer: 1);
+    light.mass = Optional::Some(value: 50.0);
+    BodyId pushed = addBody(system: ref system, shape: ball, settings: light);
+    bodies.add(item: pushed);
     system.optimizeBroadPhase();
 
     for (int32 s = 0; s < SCENE_STEPS; s = s + 1) {
+        moveScene(system: ref system, s: s, paddle: paddle, heavy: heavy, pushed: pushed, dropped: bodies[11]);
         driveCharacter(system: ref system, c: solid, walk: F32Vec3.of(x: 2.5, y: 0.0, z: 0.0), extended: true);
         driveCharacter(system: ref system, c: plain, walk: F32Vec3.of(x: -2.0, y: 0.0, z: 0.1), extended: true);
         StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
@@ -110,6 +129,42 @@ fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     F32Vec3 end = system.characterPosition(character: solid);
     walkerX = end.x;
     return h.value();
+}
+
+// What a program does to the scene's moving bodies before step `s`: the paddle moved 3 m/s along +Z each step, a
+// quarter turn about Y over the run; the heavy cube sent toward the pyramid at step 30; the light ball pushed at a point
+// at step 60, then by a force and a torque from step 90 to 119; and the first dropped sphere set back above the pyramid
+// at step 150.
+fn void moveScene(ref PhysicsSystem system, int32 s, BodyId paddle, BodyId heavy, BodyId pushed, BodyId dropped) {
+    float32 at = cast<float32>(s + 1);
+    system.moveKinematic(body: paddle, targetPosition: F32Vec3.of(x: 0.6, y: 0.6, z: -6.0 + 0.05 * at),
+        targetRotation: F32Quat.fromAxisAngle(axis: F32Vec3.unitY(), rad: 0.0065 * at), deltaTime: 1.0 / 60.0);
+    if (s == 30) {
+        system.setLinearVelocity(body: heavy, velocity: F32Vec3.of(x: -3.0, y: 0.0, z: -1.5));
+        system.setAngularVelocity(body: heavy, velocity: F32Vec3.of(x: 0.0, y: 2.0, z: 0.0));
+    }
+    if (s == 60) {
+        system.addImpulseAt(body: pushed, impulse: F32Vec3.of(x: 150.0, y: 40.0, z: 100.0),
+            point: F32Vec3.of(x: -3.1, y: 0.6, z: -2.0));
+    }
+    if (s >= 90 && s < 120) {
+        system.addForce(body: pushed, force: F32Vec3.of(x: 200.0, y: 0.0, z: -50.0));
+        system.addTorque(body: pushed, torque: F32Vec3.of(x: 0.0, y: 3.0, z: 1.0));
+        system.addAngularImpulse(body: pushed, angularImpulse: F32Vec3.of(x: 0.1, y: 0.0, z: 0.0));
+        system.addForceAt(body: heavy, force: F32Vec3.of(x: 0.0, y: 0.0, z: 900.0), point: F32Vec3.zero());
+        system.addImpulse(body: heavy, impulse: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0));
+    }
+    if (s == 150) {
+        system.setPositionAndRotation(body: dropped, position: F32Vec3.of(x: 0.2, y: 8.0, z: 0.1),
+            rotation: F32Quat.fromAxisAngle(axis: F32Vec3.unitX(), rad: 0.3));
+    }
+}
+
+fn bool denseOk(Result<Unit, PhysicsError> r) {
+    match (r) {
+        case Ok(value: _): { return true; }
+        case Err(error: e): { return false; }
+    };
 }
 
 fn void hashCharacter(ref Fnv h, const ref PhysicsSystem system, CharacterId c) {

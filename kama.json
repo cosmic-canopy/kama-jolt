@@ -1,6 +1,6 @@
 {
   "name": "@kama/jolt",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT OR Apache-2.0",
   "description": "Jolt Physics for every kama target: rigid bodies, shapes, a character controller and queries, deterministic across platforms",
   "repository": "https://github.com/cosmic-canopy/kama-jolt",

@@ -1,0 +1,463 @@
+// Moving bodies (JOLT-13): a shape's density and a mass given, a kinematic body moved to a target over a step, a body
+// set somewhere else, its motion type, its velocities set, and forces, torques and impulses added, at its centre or at a
+// point. Worked by hand in a system with no gravity, so only what a case gives a body moves it. Jolt damps a dynamic
+// body's velocities by 0.05 a second, linear and angular (BodyCreationSettings' mLinearDamping and mAngularDamping):
+// each step leaves 1 − 0.05 dt of them, after the step's forces are added (MotionProperties'
+// ApplyForceTorqueAndDragInternal). A kinematic body is not damped.
+//
+// The masses: a 1 m cube of Jolt's default density, 1,000 kg/m³, is 1,000 kg. A sphere of radius 0.5 m given a mass of
+// 250 kg has the inertia 2/5 m r², 25 kg·m², on every axis.
+
+import {
+    std::math::F32Vec3,
+    std::math::F32Quat,
+    jolt::PhysicsSystem,
+    jolt::PhysicsSettings,
+    jolt::PhysicsError,
+    jolt::Layers,
+    jolt::Shape,
+    jolt::BodyId,
+    jolt::BodyCreationSettings,
+    jolt::MotionType,
+    jolt::StepReport,
+    Run,
+    makeSystem,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+    near,
+};
+
+export { movingCases };
+
+comptime float32 STEP = 1.0 / 60.0;
+// What Jolt's damping leaves of a dynamic body's velocity over one step of 1/60 s.
+comptime float32 DAMPED = 1.0 - 0.05 / 60.0;
+
+// A system with no gravity, Jolt's two layers.
+fn PhysicsSystem weightless() {
+    PhysicsSettings s = PhysicsSettings.defaults();
+    s.gravity = F32Vec3.zero();
+    Layers layers = Layers.movingAndStatic();
+    return makeSystem(settings: s, layers: layers);
+}
+
+fn void steps(ref PhysicsSystem system, int32 n) {
+    for (int32 i = 0; i < n; i = i + 1) { StepReport r = system.step(deltaTime: STEP, collisionSteps: 1); }
+}
+
+fn Shape cube() { return makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5))); }
+
+fn BodyCreationSettings kinematicAt(F32Vec3 position) {
+    return BodyCreationSettings.of(position: position, rotation: F32Quat.identity(), motionType: MotionType::Kinematic,
+        objectLayer: 1);
+}
+
+// A sphere of radius 0.5 m at `position`, given 250 kg, so its inertia is 25 kg·m².
+fn BodyId heavyBall(ref PhysicsSystem system, F32Vec3 position) {
+    Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+    BodyCreationSettings s = dynamicAt(position: position, layer: 1);
+    s.mass = Optional::Some(value: 250.0);
+    return addBody(system: ref system, shape: ball, settings: s);
+}
+
+fn bool at(F32Vec3 v, float32 x, float32 y, float32 z, float32 within) {
+    return near(a: v.x, b: x, within: within) && near(a: v.y, b: y, within: within) && near(a: v.z, b: z, within: within);
+}
+
+fn bool turned(F32Quat q, F32Quat want, float32 within) {
+    return near(a: q.x, b: want.x, within: within) && near(a: q.y, b: want.y, within: within)
+        && near(a: q.z, b: want.z, within: within) && near(a: q.w, b: want.w, within: within);
+}
+
+fn bool densityRefused(Result<Unit, PhysicsError> r) {
+    match (r) {
+        case Ok(value: _): { return false; }
+        case Err(error: e): { return e == PhysicsError::ShapeFailed; }
+    };
+}
+
+fn bool densityTaken(Result<Unit, PhysicsError> r) {
+    match (r) {
+        case Ok(value: _): { return true; }
+        case Err(error: e): { return false; }
+    };
+}
+
+// Whether a body of `mass` is refused as MassRefused, the system holding as many bodies after as before.
+fn bool massRefused(ref PhysicsSystem system, float32 mass) {
+    Shape c = cube();
+    BodyCreationSettings s = dynamicAt(position: F32Vec3.zero(), layer: 1);
+    s.mass = Optional::Some(value: mass);
+    uint32 before = system.bodyCount();
+    Result<BodyId, PhysicsError> r = system.addBody(shape: c, settings: s);
+    uint32 after = system.bodyCount();
+    match (r) {
+        case Ok(value: b): { return false; }
+        case Err(error: e): { return e == PhysicsError::MassRefused && after == before; }
+    };
+}
+
+// A dynamic cube left alone until Jolt puts it to sleep, past its 0.5 s before sleep; whether it slept is the case's.
+fn BodyId sleeper(ref PhysicsSystem system, const ref Shape shape, F32Vec3 position) {
+    BodyId b = addBody(system: ref system, shape: shape, settings: dynamicAt(position: position, layer: 1));
+    steps(system: ref system, n: 60);
+    return b;
+}
+
+fn void movingCases(ref Run run) {
+    float32 zero = 0.0;
+    float32 nan = zero / zero;
+    float32 infinite = 1.0 / zero;
+
+    // ---- density and mass ----------------------------------------------------------------------------------------
+    {
+        Shape c = cube();
+        float32 d = c.density();
+        run.check(name: "moving: a shape's density is Jolt's 1,000 kg/m³ until set", ok: d == 1000.0, why: "it is ${d}");
+        bool taken = densityTaken(r: c.setDensity(density: 2500.0));
+        float32 set = c.density();
+        run.check(name: "moving: a shape's density reads back as set", ok: taken && set == 2500.0,
+            why: "taken: ${taken}; it reads ${set}");
+        bool none = densityRefused(r: c.setDensity(density: 0.0));
+        bool negative = densityRefused(r: c.setDensity(density: -1.0));
+        bool notANumber = densityRefused(r: c.setDensity(density: nan));
+        bool endless = densityRefused(r: c.setDensity(density: infinite));
+        float32 kept = c.density();
+        run.check(name: "moving: a density not above 0, or not finite, is refused as ShapeFailed, the shape's kept",
+            ok: none && negative && notANumber && endless && kept == 2500.0,
+            why: "0: ${none}; -1: ${negative}; NaN: ${notANumber}; infinite: ${endless}; it reads ${kept}");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape light = cube();
+        Shape dense = cube();
+        bool taken = densityTaken(r: dense.setDensity(density: 2000.0));
+        BodyId a = addBody(system: ref system, shape: light, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        BodyId b = addBody(system: ref system, shape: dense, settings: dynamicAt(position: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0), layer: 1));
+        system.addImpulse(body: a, impulse: F32Vec3.of(x: 1000.0, y: 0.0, z: 0.0));
+        system.addImpulse(body: b, impulse: F32Vec3.of(x: 1000.0, y: 0.0, z: 0.0));
+        F32Vec3 va = system.linearVelocity(body: a);
+        F32Vec3 vb = system.linearVelocity(body: b);
+        run.check(name: "moving: an impulse moves a body at once by J/m: 1,000 N·s moves a 1 m cube of 1,000 kg/m³ at 1 m/s",
+            ok: at(v: va, x: 1.0, y: 0.0, z: 0.0, within: 0.00001), why: "it moves at (${va.x}, ${va.y}, ${va.z})");
+        run.check(name: "moving: a body's mass is its shape's volume by its density: one of 2,000 kg/m³ moves at 0.5 m/s",
+            ok: taken && at(v: vb, x: 0.5, y: 0.0, z: 0.0, within: 0.00001), why: "it moves at (${vb.x}, ${vb.y}, ${vb.z})");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId before = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        bool taken = densityTaken(r: c.setDensity(density: 4000.0));
+        BodyId after = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0), layer: 1));
+        system.addImpulse(body: before, impulse: F32Vec3.of(x: 1000.0, y: 0.0, z: 0.0));
+        system.addImpulse(body: after, impulse: F32Vec3.of(x: 1000.0, y: 0.0, z: 0.0));
+        F32Vec3 vb = system.linearVelocity(body: before);
+        F32Vec3 va = system.linearVelocity(body: after);
+        run.check(name: "moving: a body keeps the mass it was made with: a density set later moves only the bodies made after",
+            ok: taken && at(v: vb, x: 1.0, y: 0.0, z: 0.0, within: 0.00001) && at(v: va, x: 0.25, y: 0.0, z: 0.0, within: 0.00001),
+            why: "the first moves at ${vb.x}, the second at ${va.x}");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        BodyId own = addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        system.addAngularImpulse(body: own, angularImpulse: F32Vec3.of(x: 0.0, y: 52.359878, z: 0.0));
+        F32Vec3 w = system.angularVelocity(body: own);
+        run.check(name: "moving: a sphere's inertia is 2/5 m r²: 52.36 N·m·s turns one of radius 0.5 m and 523.6 kg at 1 rad/s",
+            ok: at(v: w, x: 0.0, y: 1.0, z: 0.0, within: 0.0001), why: "it turns at (${w.x}, ${w.y}, ${w.z})");
+
+        BodyId given = heavyBall(system: ref system, position: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0));
+        system.addImpulse(body: given, impulse: F32Vec3.of(x: 1000.0, y: 0.0, z: 0.0));
+        system.addAngularImpulse(body: given, angularImpulse: F32Vec3.of(x: 0.0, y: 25.0, z: 0.0));
+        F32Vec3 v = system.linearVelocity(body: given);
+        F32Vec3 g = system.angularVelocity(body: given);
+        run.check(name: "moving: a mass given takes the place of its density's: 1,000 N·s moves 250 kg at 4 m/s",
+            ok: at(v: v, x: 4.0, y: 0.0, z: 0.0, within: 0.00001), why: "it moves at (${v.x}, ${v.y}, ${v.z})");
+        run.check(name: "moving: a mass given scales the shape's inertia to it: 25 N·m·s turns 250 kg of radius 0.5 m at 1 rad/s",
+            ok: at(v: g, x: 0.0, y: 1.0, z: 0.0, within: 0.0001), why: "it turns at (${g.x}, ${g.y}, ${g.z})");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        bool none = massRefused(system: ref system, mass: 0.0);
+        bool negative = massRefused(system: ref system, mass: -1.0);
+        bool notANumber = massRefused(system: ref system, mass: nan);
+        bool endless = massRefused(system: ref system, mass: infinite);
+        run.check(name: "moving: a mass not above 0, or not finite, is refused as MassRefused, and no body is added",
+            ok: none && negative && notANumber && endless,
+            why: "0: ${none}; -1: ${negative}; NaN: ${notANumber}; infinite: ${endless}");
+    }
+
+    // ---- a kinematic body moved to a target ---------------------------------------------------------------------
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId k = addBody(system: ref system, shape: c, settings: kinematicAt(position: F32Vec3.zero()));
+        F32Vec3 target = F32Vec3.of(x: 0.5, y: 0.0, z: -0.25);
+        F32Quat aim = F32Quat.fromAxisAngle(axis: F32Vec3.unitY(), rad: 0.3);
+        system.moveKinematic(body: k, targetPosition: target, targetRotation: aim, deltaTime: STEP);
+        F32Vec3 v = system.linearVelocity(body: k);
+        F32Vec3 w = system.angularVelocity(body: k);
+        run.check(name: "moving: a kinematic body moved to a target is given the velocity that takes it there in the time asked",
+            ok: at(v: v, x: 30.0, y: 0.0, z: -15.0, within: 0.001) && at(v: w, x: 0.0, y: 18.0, z: 0.0, within: 0.001),
+            why: "it moves at (${v.x}, ${v.y}, ${v.z}) and turns at (${w.x}, ${w.y}, ${w.z})");
+        F32Vec3 still = system.position(body: k);
+        run.check(name: "moving: a kinematic body moved to a target has not moved before the step",
+            ok: still.x == 0.0 && still.y == 0.0 && still.z == 0.0, why: "it is at (${still.x}, ${still.y}, ${still.z})");
+        steps(system: ref system, n: 1);
+        F32Vec3 p = system.position(body: k);
+        F32Quat q = system.rotation(body: k);
+        run.check(name: "moving: a kinematic body moved to a target is there after the step, turned as asked",
+            ok: at(v: p, x: 0.5, y: 0.0, z: -0.25, within: 0.0001) && turned(q: q, want: aim, within: 0.0001),
+            why: "it is at (${p.x}, ${p.y}, ${p.z}), turned (${q.x}, ${q.y}, ${q.z}, ${q.w})");
+
+        steps(system: ref system, n: 1);
+        F32Vec3 on = system.position(body: k);
+        run.check(name: "moving: a kinematic body not moved again goes on at its velocity, as Jolt moves one",
+            ok: at(v: on, x: 1.0, y: 0.0, z: -0.5, within: 0.0001), why: "it is at (${on.x}, ${on.y}, ${on.z})");
+
+        system.moveKinematic(body: k, targetPosition: on, targetRotation: system.rotation(body: k), deltaTime: STEP);
+        steps(system: ref system, n: 1);
+        F32Vec3 stays = system.position(body: k);
+        F32Vec3 rest = system.linearVelocity(body: k);
+        run.check(name: "moving: a kinematic body moved to where it is stands still",
+            ok: at(v: stays, x: on.x, y: on.y, z: on.z, within: 0.0001) && at(v: rest, x: 0.0, y: 0.0, z: 0.0, within: 0.0001),
+            why: "it is at (${stays.x}, ${stays.y}, ${stays.z}), moving at (${rest.x}, ${rest.y}, ${rest.z})");
+    }
+
+    {
+        // A kinematic cube driven along +X at 3 m/s from 1.5 m behind a dynamic cube, through where it stands.
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId pusher = addBody(system: ref system, shape: c, settings: kinematicAt(position: F32Vec3.of(x: -1.5, y: 0.0, z: 0.0)));
+        BodyId crate = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        for (int32 i = 1; i <= 60; i = i + 1) {
+            float32 x = -1.5 + 0.05 * cast<float32>(i);
+            system.moveKinematic(body: pusher, targetPosition: F32Vec3.of(x: x, y: 0.0, z: 0.0), targetRotation: F32Quat.identity(),
+                deltaTime: STEP);
+            steps(system: ref system, n: 1);
+        }
+        F32Vec3 p = system.position(body: pusher);
+        F32Vec3 q = system.position(body: crate);
+        run.check(name: "moving: a kinematic body moved into a dynamic one pushes it out of its way, never through it",
+            ok: q.x > p.x + 0.95, why: "the pusher is at ${p.x} and the crate at ${q.x}");
+        run.check(name: "moving: a kinematic body pushing a dynamic one is not pushed back",
+            ok: at(v: p, x: 1.5, y: 0.0, z: 0.0, within: 0.0001), why: "it is at (${p.x}, ${p.y}, ${p.z})");
+    }
+
+    // ---- a body set somewhere else --------------------------------------------------------------------------------
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        Shape slab = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 2.0, z: 2.0)));
+        BodyId wall = addBody(system: ref system, shape: slab, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        BodyId b = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.of(x: -3.0, y: 0.0, z: 0.0), layer: 1));
+        F32Quat aim = F32Quat.fromAxisAngle(axis: F32Vec3.unitY(), rad: 0.5);
+        system.setPositionAndRotation(body: b, position: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0), rotation: aim);
+        F32Vec3 p = system.position(body: b);
+        F32Quat q = system.rotation(body: b);
+        run.check(name: "moving: a body set somewhere else is there at once, turned as set",
+            ok: at(v: p, x: 3.0, y: 0.0, z: 0.0, within: 0.00001) && turned(q: q, want: aim, within: 0.00001),
+            why: "it is at (${p.x}, ${p.y}, ${p.z}), turned (${q.x}, ${q.y}, ${q.z}, ${q.w})");
+        steps(system: ref system, n: 1);
+        F32Vec3 after = system.position(body: b);
+        F32Vec3 v = system.linearVelocity(body: b);
+        F32Vec3 w = system.position(body: wall);
+        run.check(name: "moving: a body set through a wall meets nothing between, the wall unmoved",
+            ok: at(v: after, x: 3.0, y: 0.0, z: 0.0, within: 0.0001) && at(v: v, x: 0.0, y: 0.0, z: 0.0, within: 0.0001)
+                && w.x == 0.0 && w.y == 0.0 && w.z == 0.0,
+            why: "it is at (${after.x}, ${after.y}, ${after.z}), moving at (${v.x}, ${v.y}, ${v.z})");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId b = sleeper(system: ref system, shape: c, position: F32Vec3.zero());
+        bool slept = !system.isActive(body: b);
+        system.setPositionAndRotation(body: b, position: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), rotation: F32Quat.identity());
+        bool woke = system.isActive(body: b);
+        run.check(name: "moving: a sleeping body set somewhere else wakes", ok: slept && woke, why: "slept: ${slept}; woke: ${woke}");
+
+        BodyId s = addBody(system: ref system, shape: c, settings: staticAt(position: F32Vec3.of(x: -5.0, y: 0.0, z: 0.0), layer: 0));
+        system.setPositionAndRotation(body: s, position: F32Vec3.of(x: -6.0, y: 0.0, z: 0.0), rotation: F32Quat.identity());
+        F32Vec3 p = system.position(body: s);
+        bool active = system.isActive(body: s);
+        run.check(name: "moving: a static body set somewhere else is there, and never active",
+            ok: at(v: p, x: -6.0, y: 0.0, z: 0.0, within: 0.00001) && !active,
+            why: "it is at (${p.x}, ${p.y}, ${p.z}); active: ${active}");
+    }
+
+    // ---- its motion type -------------------------------------------------------------------------------------------
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId s = addBody(system: ref system, shape: c, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        BodyId k = addBody(system: ref system, shape: c, settings: kinematicAt(position: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0)));
+        BodyId d = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.of(x: 6.0, y: 0.0, z: 0.0), layer: 1));
+        bool kinds = system.motionType(body: s) == MotionType::Static && system.motionType(body: k) == MotionType::Kinematic
+            && system.motionType(body: d) == MotionType::Dynamic;
+        run.check(name: "moving: a body's motion type reads back as made, each of the three", ok: kinds, why: "one reads otherwise");
+        system.removeBody(body: d);
+        bool gone = system.motionType(body: d) == MotionType::Static;
+        run.check(name: "moving: a body the system no longer holds reads as static, as Jolt answers", ok: gone, why: "it does not");
+    }
+
+    // ---- velocities set ------------------------------------------------------------------------------------------
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId b = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        system.setLinearVelocity(body: b, velocity: F32Vec3.of(x: 1.0, y: 2.0, z: 3.0));
+        F32Vec3 v = system.linearVelocity(body: b);
+        run.check(name: "moving: a body's linear velocity reads back as set",
+            ok: v.x == 1.0 && v.y == 2.0 && v.z == 3.0, why: "it reads (${v.x}, ${v.y}, ${v.z})");
+        system.setAngularVelocity(body: b, velocity: F32Vec3.of(x: 0.0, y: 2.0, z: 0.0));
+        F32Vec3 w = system.angularVelocity(body: b);
+        F32Vec3 kept = system.linearVelocity(body: b);
+        run.check(name: "moving: a body's angular velocity reads back as set, its linear velocity left as it was",
+            ok: w.x == 0.0 && w.y == 2.0 && w.z == 0.0 && kept.x == 1.0 && kept.y == 2.0 && kept.z == 3.0,
+            why: "it turns at (${w.x}, ${w.y}, ${w.z}) and moves at (${kept.x}, ${kept.y}, ${kept.z})");
+        system.setLinearVelocity(body: b, velocity: F32Vec3.zero());
+        float32 spin = system.angularVelocity(body: b).y;
+        run.check(name: "moving: a body's linear velocity set leaves its angular velocity as it was",
+            ok: spin == 2.0, why: "it turns at ${spin}");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId d = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        BodyId k = addBody(system: ref system, shape: c, settings: kinematicAt(position: F32Vec3.of(x: 0.0, y: 5.0, z: 0.0)));
+        BodyId s = addBody(system: ref system, shape: c, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -5.0, z: 0.0), layer: 0));
+        system.setLinearVelocity(body: d, velocity: F32Vec3.of(x: 6.0, y: 0.0, z: 0.0));
+        system.setLinearVelocity(body: k, velocity: F32Vec3.of(x: 6.0, y: 0.0, z: 0.0));
+        system.setLinearVelocity(body: s, velocity: F32Vec3.of(x: 6.0, y: 0.0, z: 0.0));
+        steps(system: ref system, n: 1);
+        F32Vec3 pd = system.position(body: d);
+        F32Vec3 pk = system.position(body: k);
+        F32Vec3 ps = system.position(body: s);
+        F32Vec3 vs = system.linearVelocity(body: s);
+        float32 dx = 0.1 * DAMPED;
+        run.check(name: "moving: a dynamic body moves by the velocity set: 6 m/s for 1/60 s is 0.1 m, less Jolt's damping",
+            ok: at(v: pd, x: dx, y: 0.0, z: 0.0, within: 0.00001), why: "it is at (${pd.x}, ${pd.y}, ${pd.z})");
+        run.check(name: "moving: a kinematic body moves by the velocity set, undamped, as Jolt moves one",
+            ok: at(v: pk, x: 0.1, y: 5.0, z: 0.0, within: 0.00001), why: "it is at (${pk.x}, ${pk.y}, ${pk.z})");
+        run.check(name: "moving: a static body's velocity is never set: Jolt leaves it still",
+            ok: ps.x == 0.0 && ps.y == -5.0 && ps.z == 0.0 && vs.x == 0.0 && vs.y == 0.0 && vs.z == 0.0,
+            why: "it is at (${ps.x}, ${ps.y}, ${ps.z}), moving at (${vs.x}, ${vs.y}, ${vs.z})");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId a = sleeper(system: ref system, shape: c, position: F32Vec3.zero());
+        BodyId b = sleeper(system: ref system, shape: c, position: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0));
+        BodyId e = sleeper(system: ref system, shape: c, position: F32Vec3.of(x: 10.0, y: 0.0, z: 0.0));
+        BodyId f = sleeper(system: ref system, shape: c, position: F32Vec3.of(x: 15.0, y: 0.0, z: 0.0));
+        bool slept = !system.isActive(body: a) && !system.isActive(body: b) && !system.isActive(body: e) && !system.isActive(body: f);
+        system.setLinearVelocity(body: a, velocity: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0));
+        system.addImpulse(body: b, impulse: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0));
+        system.addForce(body: e, force: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0));
+        system.setAngularVelocity(body: f, velocity: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0));
+        bool woke = system.isActive(body: a) && system.isActive(body: b) && system.isActive(body: e) && system.isActive(body: f);
+        run.check(name: "moving: a velocity set, an impulse or a force wakes a sleeping body",
+            ok: slept && woke, why: "slept: ${slept}; woke: ${woke}");
+    }
+
+    // ---- forces, torques and impulses ------------------------------------------------------------------------------
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId b = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        BodyId two = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 5.0, z: 0.0), layer: 1));
+        system.addForce(body: b, force: F32Vec3.of(x: 600.0, y: 0.0, z: 0.0));
+        system.addForce(body: two, force: F32Vec3.of(x: 300.0, y: 0.0, z: 0.0));
+        system.addForce(body: two, force: F32Vec3.of(x: 300.0, y: 0.0, z: 0.0));
+        F32Vec3 before = system.linearVelocity(body: b);
+        run.check(name: "moving: a force moves no body before the step",
+            ok: before.x == 0.0 && before.y == 0.0 && before.z == 0.0, why: "it moves at (${before.x}, ${before.y}, ${before.z})");
+        steps(system: ref system, n: 1);
+        F32Vec3 v = system.linearVelocity(body: b);
+        F32Vec3 v2 = system.linearVelocity(body: two);
+        float32 want = 0.01 * DAMPED;
+        run.check(name: "moving: a force is spread over the next step: 600 N on 1,000 kg for 1/60 s is 0.01 m/s, less damping",
+            ok: at(v: v, x: want, y: 0.0, z: 0.0, within: 0.0000001), why: "it moves at (${v.x}, ${v.y}, ${v.z})");
+        run.check(name: "moving: two forces added in one step add up",
+            ok: at(v: v2, x: want, y: 0.0, z: 0.0, within: 0.0000001), why: "it moves at (${v2.x}, ${v2.y}, ${v2.z})");
+        steps(system: ref system, n: 1);
+        F32Vec3 next = system.linearVelocity(body: b);
+        float32 left = want * DAMPED;
+        run.check(name: "moving: a force is spent by its step: the next step leaves the velocity to damping alone",
+            ok: at(v: next, x: left, y: 0.0, z: 0.0, within: 0.0000001), why: "it moves at (${next.x}, ${next.y}, ${next.z})");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        BodyId b = heavyBall(system: ref system, position: F32Vec3.zero());
+        system.addTorque(body: b, torque: F32Vec3.of(x: 0.0, y: 1500.0, z: 0.0));
+        steps(system: ref system, n: 1);
+        F32Vec3 w = system.angularVelocity(body: b);
+        F32Vec3 v = system.linearVelocity(body: b);
+        run.check(name: "moving: a torque is spread over the next step: 1,500 N·m on 25 kg·m² for 1/60 s is 1 rad/s, less damping",
+            ok: at(v: w, x: 0.0, y: DAMPED, z: 0.0, within: 0.0001) && at(v: v, x: 0.0, y: 0.0, z: 0.0, within: 0.0000001),
+            why: "it turns at (${w.x}, ${w.y}, ${w.z}), moving at (${v.x}, ${v.y}, ${v.z})");
+        steps(system: ref system, n: 1);
+        float32 next = system.angularVelocity(body: b).y;
+        float32 left = DAMPED * DAMPED;
+        run.check(name: "moving: a torque is spent by its step", ok: near(a: next, b: left, within: 0.0001), why: "it turns at ${next}");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        BodyId b = heavyBall(system: ref system, position: F32Vec3.zero());
+        system.addImpulseAt(body: b, impulse: F32Vec3.of(x: 0.0, y: 0.0, z: 100.0), point: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0));
+        F32Vec3 v = system.linearVelocity(body: b);
+        F32Vec3 w = system.angularVelocity(body: b);
+        run.check(name: "moving: an impulse at a point moves and turns at once: 100 N·s along Z, 1 m along X, on 250 kg and 25 kg·m²",
+            ok: at(v: v, x: 0.0, y: 0.0, z: 0.4, within: 0.00001) && at(v: w, x: 0.0, y: -4.0, z: 0.0, within: 0.0001),
+            why: "it moves at (${v.x}, ${v.y}, ${v.z}) and turns at (${w.x}, ${w.y}, ${w.z})");
+
+        BodyId f = heavyBall(system: ref system, position: F32Vec3.of(x: 0.0, y: 5.0, z: 0.0));
+        system.addForceAt(body: f, force: F32Vec3.of(x: 0.0, y: 0.0, z: 6000.0), point: F32Vec3.of(x: 1.0, y: 5.0, z: 0.0));
+        steps(system: ref system, n: 1);
+        F32Vec3 fv = system.linearVelocity(body: f);
+        F32Vec3 fw = system.angularVelocity(body: f);
+        float32 lin = 0.4 * DAMPED;
+        float32 ang = -4.0 * DAMPED;
+        run.check(name: "moving: a force at a point moves and turns over the next step, about the body's centre",
+            ok: at(v: fv, x: 0.0, y: 0.0, z: lin, within: 0.0001) && at(v: fw, x: 0.0, y: ang, z: 0.0, within: 0.001),
+            why: "it moves at (${fv.x}, ${fv.y}, ${fv.z}) and turns at (${fw.x}, ${fw.y}, ${fw.z})");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId k = addBody(system: ref system, shape: c, settings: kinematicAt(position: F32Vec3.zero()));
+        BodyId s = addBody(system: ref system, shape: c, settings: staticAt(position: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0), layer: 0));
+        system.addForce(body: k, force: F32Vec3.of(x: 600.0, y: 0.0, z: 0.0));
+        system.addTorque(body: k, torque: F32Vec3.of(x: 0.0, y: 600.0, z: 0.0));
+        system.addImpulse(body: k, impulse: F32Vec3.of(x: 600.0, y: 0.0, z: 0.0));
+        system.addAngularImpulse(body: k, angularImpulse: F32Vec3.of(x: 0.0, y: 600.0, z: 0.0));
+        system.addForceAt(body: k, force: F32Vec3.of(x: 600.0, y: 0.0, z: 0.0), point: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0));
+        system.addImpulseAt(body: k, impulse: F32Vec3.of(x: 600.0, y: 0.0, z: 0.0), point: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0));
+        system.addForce(body: s, force: F32Vec3.of(x: 600.0, y: 0.0, z: 0.0));
+        system.addImpulse(body: s, impulse: F32Vec3.of(x: 600.0, y: 0.0, z: 0.0));
+        system.addAngularImpulse(body: s, angularImpulse: F32Vec3.of(x: 0.0, y: 600.0, z: 0.0));
+        steps(system: ref system, n: 1);
+        F32Vec3 pk = system.position(body: k);
+        F32Vec3 vk = system.linearVelocity(body: k);
+        F32Vec3 wk = system.angularVelocity(body: k);
+        F32Vec3 ps = system.position(body: s);
+        run.check(name: "moving: a push on a kinematic body is ignored, as Jolt ignores it: it moves only as it is told",
+            ok: pk.x == 0.0 && pk.y == 0.0 && pk.z == 0.0 && vk.x == 0.0 && vk.y == 0.0 && vk.z == 0.0
+                && wk.x == 0.0 && wk.y == 0.0 && wk.z == 0.0,
+            why: "it is at (${pk.x}, ${pk.y}, ${pk.z}), moving at (${vk.x}, ${vk.y}, ${vk.z}), turning at (${wk.x}, ${wk.y}, ${wk.z})");
+        run.check(name: "moving: a push on a static body is ignored",
+            ok: ps.x == 5.0 && ps.y == 0.0 && ps.z == 0.0, why: "it is at (${ps.x}, ${ps.y}, ${ps.z})");
+    }
+}

@@ -20,14 +20,15 @@ export { PhysicsError, BodyId, MotionType, BodyCreationSettings, PhysicsSettings
 // `case _:`.
 @nonExhaustive
 type enum PhysicsError implements Error {
-    SettingsRefused, ShapeFailed, BodyLimit;
+    SettingsRefused, ShapeFailed, BodyLimit, MassRefused;
 
     public const fn string message()
     {
         match (this) {
             case SettingsRefused: { return "a physics system cannot be made as these settings ask (PhysicsSettings.valid)"; }
-            case ShapeFailed:     { return "the shape was refused: a size not above its convex radius, or not finite"; }
+            case ShapeFailed:     { return "the shape was refused: a size not above its convex radius, a density not above 0, or either not finite"; }
             case BodyLimit:       { return "the physics system holds its maxBodies already"; }
+            case MassRefused:     { return "the body's mass was refused: not above 0, or not finite"; }
         };
     }
 }
@@ -50,6 +51,10 @@ type value BodyId implements Equatable<This> {
 type enum MotionType { Static, Kinematic, Dynamic }
 
 // What a body is made with, beside its shape: Jolt's `BodyCreationSettings`, as much of it as the package sets.
+//
+// `mass`: none, and a body that moves takes the mass and inertia its shape's volume and density give it (Jolt's
+// `CalculateMassAndInertia`); a mass given takes the place of that one, the shape's inertia scaled to it (Jolt's
+// `CalculateInertia`). A static body has no mass, and Jolt reads none.
 type value BodyCreationSettings {
     public F32Vec3 position;
     public F32Quat rotation;
@@ -57,6 +62,7 @@ type value BodyCreationSettings {
     public uint32 objectLayer;
     public float32 friction;      // Jolt's default, 0.2
     public float32 restitution;   // Jolt's default, 0: no bounce
+    public Optional<float32> mass;
 
     public ctor of(F32Vec3 position, F32Quat rotation, MotionType motionType, uint32 objectLayer)
     {
@@ -66,6 +72,7 @@ type value BodyCreationSettings {
         this.objectLayer = objectLayer;
         this.friction = 0.2;
         this.restitution = 0.0;
+        this.mass = Optional::None;
     }
 }
 

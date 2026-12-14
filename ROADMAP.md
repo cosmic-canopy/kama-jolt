@@ -10,7 +10,7 @@ What the package is, as each piece lands, is its `SPEC.md`, and the history is t
 > **`JOLT-<n>` is a permanent id, not a position.** It is assigned once, from the counter below, which the same edit
 > bumps; it is never reused or renumbered, and a shipped row's id retires with it.
 
-**Next id: JOLT-14**
+**Next id: JOLT-15**
 
 **Several machines work this list,** as kama's and kyoten's (the owner, 2026-12-08: "claiming tasks before
 pushing. We have been doing that on kama"). A row one of them is building starts with *Claimed: <machine>,
@@ -30,6 +30,7 @@ Jolt's `CharacterVirtual`, a ray and a swept shape, a step, and the determinism 
 |---|---|---|
 | JOLT-3 | **The level's shapes**: cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
 | JOLT-13 | *Claimed: Windows box, 2026-12-14.* **A moving body's controls**: a kinematic body moved to a target over a step, a body's velocity set, forces and impulses, mass from its shapes' density, and object layers by group and mask | [detail](ROADMAP_DETAIL.md#moving-bodies) |
+| JOLT-14 | **A motion changed while the program runs**: Jolt's `SetMotionType`, on a body made able to | [detail](ROADMAP_DETAIL.md#motion-changed) |
 
 ## LATER: as programs need them
 

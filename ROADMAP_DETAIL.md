@@ -32,7 +32,17 @@ level's question, measured on A2's level.
 **Builds:** what Jolt's `BodyInterface` and `BodyCreationSettings` offer for a body that moves, each refusal checked first and answered as a `PhysicsError`:
 - a kinematic body moved to a target position and rotation over a step, `MoveKinematic`, so it pushes what is in its way rather than passing through;
 - a body's linear and angular velocity set, and forces, torques and impulses added, at its centre or at a point;
-- a shape's density, Jolt's default 1,000 kg/m³, from which a body's mass and inertia are computed, and a mass given with its inertia computed (`CalculateInertia`), the second built when a program first asks;
+- a shape's density, Jolt's default 1,000 kg/m³, from which a body's mass and inertia are computed, and a mass given with its inertia computed (`CalculateInertia`);
+- a character's ground velocity read anew (`UpdateGroundVelocity`), for ground the program moves;
 - object layers by group and mask (`ObjectLayerPairFilterMask`) beside the table `Layers` holds today, so a body may be in several layers and name those it meets.
 
-**Open, asked when it comes up:** how many layers a mask holds in joltc's object layer, measured; and a motion changed while the program runs (`SetMotionType`, which needs a body made able to), with kyoten's ragdolls or its slots.
+**Open, asked when it comes up:** how many layers a mask holds in joltc's object layer, measured: Jolt's `ObjectLayerPairFilterMask` holds 16 groups in a 32-bit layer.
+
+<a id="motion-changed"></a>
+## JOLT-14: a motion changed while the program runs
+
+**Drives it:** kyoten's KYR-86 (its `docs/design/physics.md` § Decided, 2026-12-13, question 17): a body's motion changed while the game runs, a door torn off its hinges made dynamic, a ragdoll's limb made kinematic.
+
+**Builds:** Jolt's `SetMotionType`, which needs the body made able to (`BodyCreationSettings::mAllowDynamicOrKinematic`), each refusal checked first: a body made static and not able to, and a body that moves made static, which Jolt allows, its velocities dropped.
+
+**Open, asked when it comes up:** whether a body is made able to change by the program's choice or always, measured: Jolt gives a static body made able to its motion properties, which costs memory per body.

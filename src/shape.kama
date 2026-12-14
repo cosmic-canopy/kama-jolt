@@ -2,6 +2,10 @@
 // made from it holds its own, so a shape may be dropped as soon as they are made, and one shape may serve any number.
 // A shape may be made before any system, so each constructor starts Jolt (joltc's JPH_Init does nothing the second
 // time): without its allocator, Jolt's first `new` crashes.
+//
+// DENSITY. Each shape is convex, so it has a density, Jolt's 1,000 kg/m³ until set (ConvexShape::SetDensity), from
+// which a body that moves takes its mass and inertia when it is made. A body keeps what it was made with, so a density
+// set later changes only the bodies made after.
 
 import {
     std::math::F32Vec3,
@@ -13,6 +17,8 @@ import {
     jolt::native::JPH_SphereShape_Create,
     jolt::native::JPH_CapsuleShape_Create,
     jolt::native::JPH_Shape_Destroy,
+    jolt::native::JPH_ConvexShape_SetDensity,
+    jolt::native::JPH_ConvexShape_GetDensity,
 };
 
 export { Shape };
@@ -60,6 +66,17 @@ type resource Shape {
         }
         this.handle = JPH_CapsuleShape_Create(halfHeightOfCylinder: halfHeightOfCylinder, radius: radius);
     }
+
+    // Sets the shape's density in kg/m³, above 0 and finite; refused as `ShapeFailed` otherwise, the shape's kept.
+    public unsafe fn Result<Unit, PhysicsError> setDensity(float32 density)
+    {
+        if (!sizeAbove(x: density, least: 0.0)) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        JPH_ConvexShape_SetDensity(shape: this.handle, inDensity: density);
+        return Result::Ok(value: Unit::Unit);
+    }
+
+    // The shape's density in kg/m³: Jolt's 1,000 until set.
+    public unsafe const fn float32 density() { return JPH_ConvexShape_GetDensity(shape: this.handle); }
 
     unsafe ~Shape() { JPH_Shape_Destroy(shape: this.handle); }
 

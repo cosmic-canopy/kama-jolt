@@ -4,11 +4,12 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its reasons are
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-12-10, kama 0.9.1113 and 0.9.1118): a physics system, its layers and its job system; box,
-sphere and capsule shapes; static, kinematic and dynamic bodies; Jolt's `CharacterVirtual`; a ray and a swept shape; a
-step and its report. 166 cases hold it natively on Linux x86-64, Windows x86-64 and macOS arm64 (debug and release),
-and 165 on wasm under node (debug and release). A fixed scene's hash is equal on every leg, and each of its panics runs
-on its own on every leg. Published as 0.1.0 (2026-12-10).
+**Where it stands** (2026-12-14, kama 0.9.1152): a physics system, its layers and its job system; box, sphere and
+capsule shapes and their density; static, kinematic and dynamic bodies, a mass given or computed, and each moved by a
+kinematic move, a teleport, a velocity set or a push; Jolt's `CharacterVirtual`; a ray and a swept shape; a step and
+its report. 209 cases hold it natively (debug and release) and 208 on wasm under node (debug and release). A fixed
+scene's hash is equal on every leg, and each of its 18 panics runs on its own on every leg. Published as 0.1.0
+(2026-12-10); 0.1.1, the moving bodies, is not yet published.
 
 ## Using it
 
@@ -86,19 +87,46 @@ a shape may be dropped once they are made, and one shape may serve any number.
 
 A capsule stands about its centre along Y, its whole height 2 × (`halfHeightOfCylinder` + `radius`).
 
+**Density.** Each shape is convex, so it has a density, from which a body that moves takes its mass and inertia when
+it is made: Jolt's 1,000 kg/m³ until set. `fn Result<Unit, PhysicsError> setDensity(float32 density)` sets it, in
+kg/m³, and refuses one not above 0, or not finite, as `ShapeFailed`, the shape's own kept; `density()` reads it back. A
+body keeps what it was made with, so a density set later changes only the bodies made after.
+
 ## Bodies
 
 - **`fn Result<BodyId, PhysicsError> addBody(const ref Shape shape, BodyCreationSettings settings)`** makes a body and
   adds it, active if it moves: Jolt never activates a static body. `BodyLimit` when the system holds `maxBodies` already. A layer the
   system's `Layers` does not have panics.
 - **`BodyCreationSettings.of(position, rotation, motionType, objectLayer)`**, its friction 0.2 and restitution 0,
-  Jolt's defaults; each field is public. `MotionType` is `Static`, `Kinematic` or `Dynamic`.
+  Jolt's defaults, and no `mass`; each field is public. `MotionType` is `Static`, `Kinematic` or `Dynamic`.
+- **Mass.** With no `mass`, a body that moves takes the mass and inertia its shape's volume and density give it, Jolt's
+  `CalculateMassAndInertia`. A `mass` given, in kilograms, takes the place of that one, the shape's inertia scaled to
+  it, Jolt's `CalculateInertia`; `addBody` refuses one not above 0, or not finite, as `MassRefused`, and makes nothing.
+  A static body has no mass, and Jolt reads none.
 - **`removeBody(BodyId body)`** removes and frees it. Its id names nothing after: a later body in its slot carries a
   new sequence number, so its id differs.
 - **Read back, as of the last step:** `position`, `rotation`, `linearVelocity`, `angularVelocity`, `isActive` (a moving
-  body comes to rest and sleeps; a static one is never active) and `bodyCount()`.
+  body comes to rest and sleeps; a static one is never active), `motionType` (`Static` for a body the system does not
+  hold, as Jolt answers) and `bodyCount()`.
 - **`BodyId`** is Jolt's `BodyID`, its index and sequence number: `raw()`, `fromRaw(raw:)`, `invalid()`, `isValid()`,
   `equals(other:)`.
+
+**Moving a body.** Each is a call of Jolt's `BodyInterface`, under its name, made between steps. A body the system
+does not hold is left alone, as Jolt leaves it, but by `moveKinematic`.
+
+| | |
+|---|---|
+| `moveKinematic(body, targetPosition, targetRotation, deltaTime)` | gives a body that moves the velocities that take it to the target in `deltaTime` seconds, Jolt's `MoveKinematic`: the next step of that length moves it there, pushing what is in its way, and it goes on at them until moved again, so a program moves a kinematic body each step, to where it stands if it is to stand still. It panics on a static body, a body the system does not hold, or a time not above 0 or not finite: Jolt would read a static body's missing motion, and divide by the time |
+| `setPositionAndRotation(body, position, rotation)` | puts it there at once, meeting nothing between, and wakes a body that moves |
+| `setLinearVelocity(body, velocity)`, `setAngularVelocity(body, velocity)` | sets one, the other left; Jolt leaves a static body still and moves a kinematic one by its velocity. A velocity not zero wakes the body |
+| `addForce(body, force)`, `addTorque(body, torque)` | in N and N·m, spread over the next step and spent by it, each added to what was added before |
+| `addImpulse(body, impulse)`, `addAngularImpulse(body, angularImpulse)` | in N·s and N·m·s, changing the velocities at once |
+| `addForceAt(body, force, point)`, `addImpulseAt(body, impulse, point)` | at a point in world space: the push, and the turn it makes about the centre of mass |
+
+**Jolt pushes only a dynamic body:** a force, a torque or an impulse on a kinematic or static body is ignored, as Jolt
+ignores it, since a kinematic body moves only as it is told. Each push wakes the body it moves. A velocity set or
+pushed is held to Jolt's caps, 500 m/s and 0.25π·60 rad/s, and a dynamic body's are damped each step by Jolt's 0.05 a
+second (v × (1 − 0.05·Δt)) and held to them again; `moveKinematic`'s are neither, as Jolt computes them.
 
 ## Characters
 
@@ -139,6 +167,10 @@ characters as it owns its bodies, and hands out a `CharacterId` for each.
   it. An update starts from what the character stood on before it moved, so without one a character set in the air
   above a floor it stood on sticks back down to it at its next extended update, and one set onto a floor is in the air
   until then.
+- **A character on ground the program moves is given `updateCharacterGroundVelocity(character)` after the step**,
+  Jolt's `UpdateGroundVelocity`: it reads anew the velocity of the body it stands on, without looking for contacts, so
+  `characterGroundVelocity` answers the ground as it moves now, and the program's next velocity for the character can
+  start from it. Without it, the ground's velocity is as of the character's last update.
 
 **Read back:** `characterPosition`, `characterRotation` and `characterLinearVelocity`, each with its setter;
 `characterGroundState` (`OnGround`, `OnSteepGround`, `NotSupported`, `InAir`), `characterGroundPosition`,
@@ -197,7 +229,9 @@ Optional<RayHit> hit = system.castRay(origin: eye, direction: F32Vec3.of(x: 0.0,
 **A program that makes the same bodies in the same order and steps them the same way gets the same bits on every
 target and at every thread count**, Jolt's cross-platform determinism (AGENTS.jolt.md § Decided, 5). The tests hold it
 with a fixed scene, a floor, a pyramid of ten boxes, three spheres, a turned box and two characters walking into it,
-one with an inner body, stepped 240 times at 60 Hz, whose hash of every body's position, rotation and velocities,
+one with an inner body, a kinematic paddle moved through the pyramid each step, a cube of density 3,000 whose
+velocities are set, and a ball of a given mass pushed by an impulse at a point, forces, torques and angular impulses,
+one sphere teleported, stepped 240 times at 60 Hz, whose hash of every body's position, rotation and velocities,
 every character's state, and what 29 rays and two swept shapes then meet is recorded once and held on every leg and at
 1, 4 and the default worker threads. A change to Jolt, joltc, the configuration or the scene re-records it, with its reason.
 
@@ -229,7 +263,7 @@ alone.
 ## Errors
 
 `PhysicsError` is `@nonExhaustive`, so a program's `match` keeps a `case _:` and a kind added later breaks nothing:
-`SettingsRefused`, `ShapeFailed` and `BodyLimit`, each with its `message()`.
+`SettingsRefused`, `ShapeFailed`, `BodyLimit` and `MassRefused`, each with its `message()`.
 
 ## Notices
 
