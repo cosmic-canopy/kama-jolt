@@ -54,12 +54,14 @@ The registry's description is kama.json's, and the README is the one the registr
 **JOLT-13's first part, a moving body's controls, is built (2026-12-14, the Windows box, on kyoten's pin 0.9.1152),**
 as 0.1.1, not yet published: a kinematic move, a teleport, velocities set, forces, torques and impulses at the centre
 or at a point, a shape's density, a mass given, the motion type read back, and a character's ground velocity read
-anew ([SPEC.md](SPEC.md) § Bodies and § Characters). 43 new cases, red first through kama check's refusal of each
+anew ([SPEC.md](SPEC.md) § Bodies and § Characters). 44 new cases, red first through kama check's refusal of each
 missing call, in a weightless system with every value worked by hand; three new misuses; and the determinism scene's
 moving bodies, a kinematic paddle, a dense cube, a ball of a given mass, pushes, velocities set and a teleport, its
 `SCENE_HASH` re-recorded as 15389305762232988655 and held on every leg and at 1, 4 and the default worker threads. The
-gate green on Windows: 209 cases natively and 208 on wasm, each debug and release, and the 18 misuses each ended by
-its panic. Mutations: run after the commit, on a worktree. Left in the row: object layers by group and mask, opened
+gate green on Windows: 210 cases natively and 209 on wasm, each debug and release, and the 18 misuses each ended by
+its panic. Mutations: 37 of 37 caught, on a worktree of the commit, the three panics' removals each by the misuse leg;
+one, the contacts refreshed in place of the ground's velocity read, first survived and sharpened its case, the platform
+taken from under the walker still its ground. Left in the row: object layers by group and mask, opened
 with its question to the owner.
 
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and

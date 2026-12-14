@@ -680,9 +680,10 @@ fn void refreshCases(ref Run run) {
 }
 
 // A walker standing on a kinematic platform 4 m square, its top at y = 0, the platform moved +X at 2 m/s each step for
-// 30 steps; then moved at 5 m/s over one more step, the walker not updated. The ground's velocity as of the walker's last
-// update, then after `updateCharacterGroundVelocity` when `update`, and whether the walker stood on the platform.
-fn F32Vec3 platformGround(bool update, ref F32Vec3 before, ref bool onPlatform) {
+// 30 steps; then moved at 5 m/s over one more step, the walker not updated, and when `taken` put 50 m below at once. The
+// ground's velocity as of the walker's last update, then after `updateCharacterGroundVelocity` when `update`, whether
+// the walker stood on the platform, and after all of it, whether the platform is still its ground and it stands.
+fn F32Vec3 platformGround(bool update, bool taken, ref F32Vec3 before, ref bool onPlatform, ref bool stillOn) {
     float32 dt = 1.0 / 60.0;
     PhysicsSystem system = freshSystem();
     Shape slab = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 2.0, y: 0.1, z: 2.0)));
@@ -702,18 +703,29 @@ fn F32Vec3 platformGround(bool update, ref F32Vec3 before, ref bool onPlatform) 
     system.moveKinematic(body: platform, targetPosition: F32Vec3.of(x: q.x + 5.0 * dt, y: q.y, z: q.z),
         targetRotation: F32Quat.identity(), deltaTime: dt);
     StepReport last = system.step(deltaTime: dt, collisionSteps: 1);
+    if (taken) {
+        F32Vec3 at = system.position(body: platform);
+        system.setPositionAndRotation(body: platform, position: F32Vec3.of(x: at.x, y: -50.0, z: at.z), rotation: F32Quat.identity());
+    }
     before = system.characterGroundVelocity(character: c);
     if (update) { system.updateCharacterGroundVelocity(character: c); }
+    stillOn = system.characterGroundBody(character: c).equals(other: platform)
+        && system.characterGroundState(character: c) == GroundState::OnGround;
     return system.characterGroundVelocity(character: c);
 }
 
 fn void groundVelocityCases(ref Run run) {
     F32Vec3 before = F32Vec3.zero();
     bool onPlatform = false;
-    F32Vec3 updated = platformGround(update: true, before: ref before, onPlatform: ref onPlatform);
+    bool unusedOn = false;
+    F32Vec3 updated = platformGround(update: true, taken: false, before: ref before, onPlatform: ref onPlatform, stillOn: ref unusedOn);
     F32Vec3 staleBefore = F32Vec3.zero();
     bool staleOn = false;
-    F32Vec3 stale = platformGround(update: false, before: ref staleBefore, onPlatform: ref staleOn);
+    F32Vec3 stale = platformGround(update: false, taken: false, before: ref staleBefore, onPlatform: ref staleOn, stillOn: ref unusedOn);
+    F32Vec3 takenBefore = F32Vec3.zero();
+    bool takenOn = false;
+    bool takenStill = false;
+    F32Vec3 takenAway = platformGround(update: true, taken: true, before: ref takenBefore, onPlatform: ref takenOn, stillOn: ref takenStill);
     run.check(name: "character: on a platform the program moves, the ground's velocity is the platform's as of the walker's last update",
         ok: onPlatform && nearVec(a: before, b: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), within: 0.0001),
         why: "on the platform ${onPlatform}, the ground at (${before.x}, ${before.y}, ${before.z})");
@@ -723,6 +735,9 @@ fn void groundVelocityCases(ref Run run) {
     run.check(name: "character: with no updateCharacterGroundVelocity, the ground's velocity stays as of the walker's last update",
         ok: staleOn && nearVec(a: stale, b: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), within: 0.0001),
         why: "on the platform ${staleOn}, the ground at (${stale.x}, ${stale.y}, ${stale.z})");
+    run.check(name: "character: updateCharacterGroundVelocity looks for no contacts: the platform taken from under the walker, it is still its ground, read anew",
+        ok: takenOn && takenStill && nearVec(a: takenAway, b: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0), within: 0.0001),
+        why: "on the platform ${takenOn}, still on it ${takenStill}, the ground at (${takenAway.x}, ${takenAway.y}, ${takenAway.z})");
 }
 
 fn bool ledgeWalkInAir(ExtendedUpdateSettings settings) {
