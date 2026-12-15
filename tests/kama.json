@@ -2,7 +2,7 @@
   "name": "jolttests",
   "version": "0.1.0",
   "kind": "executable",
-  "kama": ">=0.9.1113",
+  "kama": ">=0.9.1165",
   "description": "@kama/jolt's tests: every case on every leg, and a fixed scene's hash equal on all of them",
   "entry": "src/main.kama",
   "reproducible-float": true,

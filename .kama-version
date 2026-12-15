@@ -21,5 +21,12 @@
 # and F32Mat2/3/4, a source break with no aliases, renamed here as whole words in every tracked .kama file and
 # SPEC.md; float64 and integer vectors beside them; and std::num's Wide64 named WideU64 (0.9.1113), which no
 # source here names. CI's emsdk stays 7.0.4. `kama check` here on it, and CI the rest.
-KAMA_VERSION=0.9.1113
-KAMA_BUILD=gec35da78
+# 2026-12-14: 0.9.1113 -> 0.9.1165 (ab82a732), kyoten's, in kyoten's bump of its eighty-fourth session, past its pins
+# 0.9.1136 and 0.9.1152 (JOLT-13's first part was built, and its gate run, on 0.9.1152).
+# Among what moved: `const` deep through a copied `Shared` or `Weak` (KR-531, 0.9.1156), which refuses no source here;
+# a store through a `ref` method's place dropping the old value (0.9.1157); and a `BitSet` that answers a shared bit
+# (`isDisjoint`), keys a map by its bits and takes a `const ref` operand (KR-537, 0.9.1162), which JOLT-13's object
+# layers take with no workaround (AGENTS.jolt.md § Decided, 7). No source changed. The gate here on it: 210 cases
+# natively and 209 on wasm, each debug and release, and the 18 misuses each ended by its panic. CI's emsdk stays 7.0.4.
+KAMA_VERSION=0.9.1165
+KAMA_BUILD=gab82a732
