@@ -57,7 +57,7 @@ fn string misuseName(int32 i) {
 
 fn string misuseMessage(int32 i) {
     if (i == 0) { return "Layers: a system needs one object layer at least"; }
-    if (i == 1 || i == 2) { return "Layers: broad-phase layers are 1 to 256"; }
+    if (i == 1 || i == 2) { return "Layers: broad-phase layers are 1 to 254"; }
     if (i == 3) { return "Layers.assign: no such object layer"; }
     if (i == 4) { return "Layers.assign: no such broad-phase layer"; }
     if (i == 5) { return "Layers.collide: no such object layer"; }
@@ -98,7 +98,7 @@ fn void addInner(ref PhysicsSystem system, uint32 objectLayer, uint32 innerLayer
 fn uint8 runMisuse(const ref string name) {
     if (name == "layers-none") { Layers l = Layers.create(objectLayers: 0, broadPhaseLayers: 1); }
     if (name == "layers-no-broad-phase") { Layers l = Layers.create(objectLayers: 2, broadPhaseLayers: 0); }
-    if (name == "layers-too-many-broad-phases") { Layers l = Layers.create(objectLayers: 2, broadPhaseLayers: 257); }
+    if (name == "layers-too-many-broad-phases") { Layers l = Layers.create(objectLayers: 2, broadPhaseLayers: 255); }
     if (name == "assign-object-layer") {
         Layers l = Layers.create(objectLayers: 2, broadPhaseLayers: 2);
         l.assign(objectLayer: 2, broadPhaseLayer: 0);

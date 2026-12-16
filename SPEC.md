@@ -66,7 +66,7 @@ before it makes a system.
 
 | | |
 |---|---|
-| `ctor create(uint32 objectLayers, uint32 broadPhaseLayers)` | every layer in broad-phase layer 0, nothing colliding; it panics on no object layer, or broad-phase layers not 1 to 256 |
+| `ctor create(uint32 objectLayers, uint32 broadPhaseLayers)` | every layer in broad-phase layer 0, nothing colliding; it panics on no object layer, or broad-phase layers not 1 to 254, Jolt's own bound |
 | `ctor movingAndStatic()` | Jolt's own two: layer 0 for bodies that do not move, in a broad-phase tree of its own, and layer 1 for those that do, colliding with both |
 | `assign(objectLayer, broadPhaseLayer)` | sorts a layer's bodies into a broad-phase layer; it panics out of range |
 | `collide(a, b)` | the two layers collide, in either order; it panics out of range |

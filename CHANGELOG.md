@@ -27,6 +27,12 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - SPEC § Determinism names a program's own arithmetic as a condition of the same bits: kama's `reproducible-float`,
   declared by the program, as the tests program now declares it.
 
+### Fixed
+
+- `Layers.create` refuses broad-phase layers past 254, where it took up to 256: Jolt asserts fewer than 255
+  (`BroadPhaseQuadTree::Init`), and a system made with 256 ended its program with Jolt's "QuadTree: Out of nodes!"
+  before its first step returned, Jolt's loops over a tree's byte never ending.
+
 ## [0.1.0] — 2026-12-10
 
 The first version.

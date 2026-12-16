@@ -2,7 +2,9 @@
 // a program for both before it makes a physics system, and keeps them for the system's life.
 //
 // An object layer is a number below `objectLayers()`; a body names one. A broad-phase layer is one of Jolt's few trees
-// of bodies: static bodies in a tree of their own, rebuilt rarely, is Jolt's own advice. Two object layers collide only
+// of bodies: static bodies in a tree of their own, rebuilt rarely, is Jolt's own advice. A system has 1 to 254 of them:
+// Jolt asserts fewer than 255 (`BroadPhaseQuadTree::Init`, 255 being its invalid tree), and with 256 its loops over a
+// tree's byte never end, so the program ends before its first step returns. Two object layers collide only
 // where `collide` said so, in either order. A layer out of range is a program's mistake, not its input, so it panics
 // as an index out of range does.
 
@@ -22,7 +24,7 @@ type resource Layers {
     public ctor create(uint32 objectLayers, uint32 broadPhaseLayers)
     {
         if (objectLayers == 0) { panic(msg: "Layers: a system needs one object layer at least"); }
-        if (broadPhaseLayers == 0 || broadPhaseLayers > 256) { panic(msg: "Layers: broad-phase layers are 1 to 256"); }
+        if (broadPhaseLayers == 0 || broadPhaseLayers > 254) { panic(msg: "Layers: broad-phase layers are 1 to 254"); }
         this.objects = objectLayers;
         this.broadPhases = broadPhaseLayers;
         this.broadPhaseOf = DynamicArray.empty();
