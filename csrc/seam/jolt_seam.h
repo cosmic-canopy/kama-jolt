@@ -38,6 +38,34 @@ void jolt_seam_body_settings_mass(JPH_BodyCreationSettings* settings, float mass
 // does not offer.
 void jolt_seam_extended_update_defaults(JPH_ExtendedUpdateSettings* settings);
 
+// A system's object layers (AGENTS.jolt.md § Decided, 7 and 8): the seam's own table, which Jolt reads through three
+// objects the system is made with in place of joltc's tables, and which grows between steps. Each layer has a tree, a
+// broad-phase layer below `trees`, and the layers it meets, itself perhaps; a layer is never removed.
+typedef struct jolt_seam_layers jolt_seam_layers;
+
+// An empty table for a system of `trees` broad-phase layers, 1 to 254.
+jolt_seam_layers* jolt_seam_layers_create(uint32_t trees);
+
+// Frees the table's handle, and Jolt's three objects unless they were handed over to a system, which deletes them.
+void jolt_seam_layers_destroy(jolt_seam_layers* layers);
+
+// Jolt's three objects, for `JPH_PhysicsSystemSettings` and for a query's filters.
+JPH_BroadPhaseLayerInterface* jolt_seam_layers_trees(const jolt_seam_layers* layers);
+JPH_ObjectLayerPairFilter* jolt_seam_layers_pairs(const jolt_seam_layers* layers);
+JPH_ObjectVsBroadPhaseLayerFilter* jolt_seam_layers_layer_vs_tree(const jolt_seam_layers* layers);
+
+// Says the three were handed to `JPH_PhysicsSystem_Create`, which deletes them with the system.
+void jolt_seam_layers_hand_over(jolt_seam_layers* layers);
+
+// A new layer in `tree`, meeting the `count` layers in `meets`, each one the table holds, and itself if `meetsItself`:
+// its id, the count of layers before it. Called between steps only.
+uint32_t jolt_seam_layers_add(jolt_seam_layers* layers, uint8_t tree, const uint32_t* meets, uint32_t count,
+	bool meetsItself);
+
+// Whether layers `a` and `b` meet, and the tree a layer is sorted into, as Jolt reads them. Each a layer the table holds.
+bool jolt_seam_layers_collides(const jolt_seam_layers* layers, uint32_t a, uint32_t b);
+uint32_t jolt_seam_layers_tree(const jolt_seam_layers* layers, uint32_t layer);
+
 // What a query meets. AS A LAYER (`asLayer`), what object layer `layer` collides with by the system's own tables, as
 // Jolt's default filters for that layer answer; otherwise the object layers in `layers`, `layerCount` of them, sorted
 // and each once. Either way, never a body in `ignored`. Only what is read during one call is borrowed.

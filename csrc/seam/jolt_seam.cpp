@@ -8,8 +8,9 @@
 //    system's capacities; Jolt's own defaults for a character and its extended update, which joltc's
 //    JPH_CharacterVirtualSettings_Init reads only by making an EmptyShape it never frees; a character made from its
 //    settings in two halves, since kama cannot name their `base` member, `base` being a kama keyword; a ray and a
-//    shape cast whose filters are made per call, since joltc's casts take its filters as process-wide callbacks; and a
-//    body's mass given alone, its inertia scaled to it.
+//    shape cast whose filters are made per call, since joltc's casts take its filters as process-wide callbacks; a
+//    body's mass given alone, its inertia scaled to it; and a system's object layers in a table that grows between
+//    steps, which joltc's tables, sized once, cannot.
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/JobSystem.h>
@@ -27,6 +28,9 @@
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Body/BodyLockInterface.h>
 #include <algorithm>
+#include <memory>
+#include <utility>
+#include <vector>
 #include "jolt_seam.h"
 
 #ifndef JPH_CROSS_PLATFORM_DETERMINISTIC
@@ -124,6 +128,176 @@ extern "C" JPH_CharacterVirtual* jolt_seam_character_virtual_create(const JPH_Ch
 	JPH_CharacterVirtualSettings whole = *settings;
 	whole.base = *base;
 	return JPH_CharacterVirtual_Create(&whole, position, rotation, userData, system);
+}
+
+// ---- object layers -------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Every object layer of one system (AGENTS.jolt.md § Decided, 7 and 8): the tree each is sorted into, which two meet,
+// and which trees each meets. Layers are only added, between steps, so a step's threads only read it.
+class LayerTable
+{
+public:
+	explicit LayerTable(uint32_t trees) : mTrees(trees) {}
+
+	uint32_t Trees() const { return mTrees; }
+	uint32_t Count() const { return static_cast<uint32_t>(mTree.size()); }
+	uint8_t TreeOf(uint32_t layer) const { return mTree[layer]; }
+
+	bool Collides(uint32_t a, uint32_t b) const
+	{
+		const uint64_t bit = Bit(a, b);
+		return ((mPairs[bit >> 3] >> (bit & 7)) & 1) != 0;
+	}
+
+	bool MeetsTree(uint32_t layer, uint8_t tree) const
+	{
+		return ((mTreesMet[layer].bits[tree >> 6] >> (tree & 63)) & 1) != 0;
+	}
+
+	// A new layer, in `tree`, meeting the `count` layers in `meets` and itself if `meetsItself`: its id, the next.
+	uint32_t Add(uint8_t tree, const uint32_t* meets, uint32_t count, bool meetsItself)
+	{
+		const uint32_t id = Count();
+		mTree.push_back(tree);
+		mTreesMet.push_back(TreeBits {});
+		mPairs.resize(static_cast<size_t>((Bit(id, id) + 8) / 8), 0);
+		for (uint32_t i = 0; i < count; ++i) Meet(id, meets[i]);
+		if (meetsItself) Meet(id, id);
+		return id;
+	}
+
+private:
+	struct TreeBits { uint64_t bits[4] = {}; };
+
+	// The lower half of the pair matrix, as Jolt's `ObjectLayerPairFilterTable` keeps it: row `b` starts at bit
+	// b * (b + 1) / 2, so a new layer's row goes after every earlier one and no bit moves as the table grows.
+	static uint64_t Bit(uint32_t a, uint32_t b)
+	{
+		if (a > b) std::swap(a, b);
+		return uint64_t(b) * (uint64_t(b) + 1) / 2 + a;
+	}
+
+	void Meet(uint32_t a, uint32_t b)
+	{
+		const uint64_t bit = Bit(a, b);
+		mPairs[bit >> 3] = static_cast<uint8_t>(mPairs[bit >> 3] | (1u << (bit & 7)));
+		MeetTree(a, mTree[b]);
+		MeetTree(b, mTree[a]);
+	}
+
+	void MeetTree(uint32_t layer, uint8_t tree) { mTreesMet[layer].bits[tree >> 6] |= uint64_t(1) << (tree & 63); }
+
+	uint32_t mTrees;
+	std::vector<uint8_t> mTree;
+	std::vector<uint8_t> mPairs;
+	std::vector<TreeBits> mTreesMet;
+};
+
+// Jolt's three questions of a system's layers, each answered from the one table. Jolt keeps each for the system's life
+// and joltc deletes each with the system, so each holds the table it reads.
+class TableTrees final : public JPH::BroadPhaseLayerInterface
+{
+public:
+	explicit TableTrees(std::shared_ptr<const LayerTable> table) : mTable(std::move(table)) {}
+	JPH::uint GetNumBroadPhaseLayers() const override { return mTable->Trees(); }
+	JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer inLayer) const override
+	{
+		return JPH::BroadPhaseLayer(mTable->TreeOf(inLayer));
+	}
+#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+	const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer) const override { return "tree"; }
+#endif
+
+private:
+	std::shared_ptr<const LayerTable> mTable;
+};
+
+class TablePairs final : public JPH::ObjectLayerPairFilter
+{
+public:
+	explicit TablePairs(std::shared_ptr<const LayerTable> table) : mTable(std::move(table)) {}
+	bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::ObjectLayer inLayer2) const override
+	{
+		return mTable->Collides(inLayer1, inLayer2);
+	}
+
+private:
+	std::shared_ptr<const LayerTable> mTable;
+};
+
+class TableLayerVsTree final : public JPH::ObjectVsBroadPhaseLayerFilter
+{
+public:
+	explicit TableLayerVsTree(std::shared_ptr<const LayerTable> table) : mTable(std::move(table)) {}
+	bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2) const override
+	{
+		return mTable->MeetsTree(inLayer1, static_cast<JPH::BroadPhaseLayer::Type>(inLayer2));
+	}
+
+private:
+	std::shared_ptr<const LayerTable> mTable;
+};
+
+} // namespace
+
+struct jolt_seam_layers
+{
+	std::shared_ptr<LayerTable> table;
+	JPH::BroadPhaseLayerInterface* trees;
+	JPH::ObjectLayerPairFilter* pairs;
+	JPH::ObjectVsBroadPhaseLayerFilter* layerVsTree;
+	bool handedOver;
+};
+
+extern "C" jolt_seam_layers* jolt_seam_layers_create(uint32_t trees)
+{
+	auto table = std::make_shared<LayerTable>(trees);
+	return new jolt_seam_layers { table, new TableTrees(table), new TablePairs(table), new TableLayerVsTree(table), false };
+}
+
+extern "C" void jolt_seam_layers_destroy(jolt_seam_layers* layers)
+{
+	if (!layers->handedOver) {
+		delete layers->trees;
+		delete layers->pairs;
+		delete layers->layerVsTree;
+	}
+	delete layers;
+}
+
+extern "C" JPH_BroadPhaseLayerInterface* jolt_seam_layers_trees(const jolt_seam_layers* layers)
+{
+	return reinterpret_cast<JPH_BroadPhaseLayerInterface*>(layers->trees);
+}
+
+extern "C" JPH_ObjectLayerPairFilter* jolt_seam_layers_pairs(const jolt_seam_layers* layers)
+{
+	return reinterpret_cast<JPH_ObjectLayerPairFilter*>(layers->pairs);
+}
+
+extern "C" JPH_ObjectVsBroadPhaseLayerFilter* jolt_seam_layers_layer_vs_tree(const jolt_seam_layers* layers)
+{
+	return reinterpret_cast<JPH_ObjectVsBroadPhaseLayerFilter*>(layers->layerVsTree);
+}
+
+extern "C" void jolt_seam_layers_hand_over(jolt_seam_layers* layers) { layers->handedOver = true; }
+
+extern "C" uint32_t jolt_seam_layers_add(jolt_seam_layers* layers, uint8_t tree, const uint32_t* meets, uint32_t count,
+	bool meetsItself)
+{
+	return layers->table->Add(tree, meets, count, meetsItself);
+}
+
+extern "C" bool jolt_seam_layers_collides(const jolt_seam_layers* layers, uint32_t a, uint32_t b)
+{
+	return layers->table->Collides(a, b);
+}
+
+extern "C" uint32_t jolt_seam_layers_tree(const jolt_seam_layers* layers, uint32_t layer)
+{
+	return layers->table->TreeOf(layer);
 }
 
 // ---- queries -------------------------------------------------------------------------------------------------------

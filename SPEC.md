@@ -37,8 +37,8 @@ describes. Stepping into Jolt at `-O0` is a fair choice for a session that debug
 
 ## The system
 
-`PhysicsSystem` is one Jolt physics system and owns every Jolt object in it: its bodies, its characters, its layer
-tables and its job system. A program holds `BodyId`s and `CharacterId`s, plain data. Dropping the system frees all of
+`PhysicsSystem` is one Jolt physics system and owns every Jolt object in it: its bodies, its characters, its object
+layers' table and its job system. A program holds `BodyId`s and `CharacterId`s, plain data. Dropping the system frees all of
 it.
 
 - **`ctor Result<PhysicsSystem, PhysicsError> create(PhysicsSettings settings, const ref Layers layers)`** starts Jolt
@@ -61,16 +61,37 @@ it.
 
 ## Layers
 
-`Layers` says which object layers collide and which broad-phase layer each one's bodies are sorted into, as Jolt asks
-before it makes a system.
+An object layer is a number a body names, and every layer of a system is one mechanism (AGENTS.jolt.md § Decided, 7
+and 8): it is in a set of groups, meets a set of groups, and is sorted into one of the system's broad-phase trees. Two
+layers meet when each one's groups share one with the other's mask, Jolt's `ObjectLayerPairFilterMask` rule with no
+fixed count of groups: a group is any index kama's `BitSet` takes. A system takes its count of trees and its first
+layers from `Layers`, as Jolt asks before it makes a system, and adds layers by sets between steps.
+
+**`Layers`, a table:**
 
 | | |
 |---|---|
-| `ctor create(uint32 objectLayers, uint32 broadPhaseLayers)` | every layer in broad-phase layer 0, nothing colliding; it panics on no object layer, or broad-phase layers not 1 to 254, Jolt's own bound |
+| `ctor create(uint32 objectLayers, uint32 broadPhaseLayers)` | every layer in broad-phase layer 0, nothing colliding, and none for a system whose layers are all by sets; it panics on broad-phase layers not 1 to 254, Jolt's own bound |
 | `ctor movingAndStatic()` | Jolt's own two: layer 0 for bodies that do not move, in a broad-phase tree of its own, and layer 1 for those that do, colliding with both |
 | `assign(objectLayer, broadPhaseLayer)` | sorts a layer's bodies into a broad-phase layer; it panics out of range |
 | `collide(a, b)` | the two layers collide, in either order; it panics out of range |
 | `collides(a, b)`, `objectLayers()`, `broadPhaseLayers()` | read back |
+
+Table layer i is the system's object layer i: in group i, meeting the groups of the layers its row names, in the tree
+it was assigned.
+
+**By sets, on the system:**
+
+| | |
+|---|---|
+| `fn uint32 objectLayerFor(const ref BitSet groups, const ref BitSet mask, uint32 broadPhaseLayer)` | the object layer of the bodies in `groups` that meet the bodies in the groups of `mask`, sorted into that tree, added if the system lacks it. The same three always answer the same layer, the sets equal by their bits whatever their room, so table layer i is `objectLayerFor({i}, its row, its tree)`. It panics on a tree the system lacks |
+| `objectLayerCount()` | the layers the system holds: the table's, then each added, numbered in that order |
+| `collides(a, b)`, `broadPhaseLayerOf(objectLayer)` | read back, as Jolt reads them |
+
+A layer is kept for the system's life, never freed or renumbered, as Godot's Jolt module keeps its own. The table Jolt
+reads grows with the square of the layers in use, a bit a pair, about 125 KB at 1,000, and a pair test is one bit read
+at any count. Adding a layer tests its sets against every layer's before it, so adding them grows with their square: natively at
+`--release` on one thread, 1,000 layers are added in about 2 ms and 8,192 in about 0.8 s.
 
 A layer out of range is a program's mistake, not its input, so it panics as an index out of range does.
 
@@ -96,7 +117,7 @@ body keeps what it was made with, so a density set later changes only the bodies
 
 - **`fn Result<BodyId, PhysicsError> addBody(const ref Shape shape, BodyCreationSettings settings)`** makes a body and
   adds it, active if it moves: Jolt never activates a static body. `BodyLimit` when the system holds `maxBodies` already. A layer the
-  system's `Layers` does not have panics.
+  system does not hold panics.
 - **`BodyCreationSettings.of(position, rotation, motionType, objectLayer)`**, its friction 0.2 and restitution 0,
   Jolt's defaults, and no `mass`; each field is public. `MotionType` is `Static`, `Kinematic` or `Dynamic`.
 - **Mass.** With no `mass`, a body that moves takes the mass and inertia its shape's volume and density give it, Jolt's
@@ -110,6 +131,10 @@ body keeps what it was made with, so a density set later changes only the bodies
   hold, as Jolt answers) and `bodyCount()`.
 - **`BodyId`** is Jolt's `BodyID`, its index and sequence number: `raw()`, `fromRaw(raw:)`, `invalid()`, `isValid()`,
   `equals(other:)`.
+- **`setObjectLayer(BodyId body, uint32 objectLayer)`** moves a body to another object layer, Jolt's
+  `SetObjectLayer`: from its next step it meets what that layer meets, sorted into that layer's tree. It panics on a
+  layer the system does not hold, and leaves a body the system does not hold alone. **`objectLayer(body)`** reads it
+  back: 4294967295, Jolt's invalid layer, for a body the system does not hold.
 
 **Moving a body.** Each is a call of Jolt's `BodyInterface`, under its name, made between steps. A body the system
 does not hold is left alone, as Jolt leaves it, but by `moveKinematic`.
@@ -135,8 +160,9 @@ it meets, walks up steps and stands on ground, and is not a body, so the simulat
 characters as it owns its bodies, and hands out a `CharacterId` for each.
 
 - **`fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, F32Vec3 position, F32Quat
-  rotation, uint32 objectLayer)`** makes one. It collides as `objectLayer`'s row of the system's `Layers` says; a layer
-  the system does not have panics. Nothing else is refused.
+  rotation, uint32 objectLayer)`** makes one. It collides as `objectLayer` meets; a layer the system does not hold
+  panics. Nothing else is refused. **`setCharacterObjectLayer(character, objectLayer)`** moves it to another, which its
+  next update moves it as; its inner body, if it has one, is a body, moved by `setObjectLayer`.
 - **`fn Result<CharacterId, PhysicsError> addCharacterWithInnerBody(…, const ref Shape innerBodyShape, uint32
   innerBodyLayer)`** makes one with an inner body (AGENTS.jolt.md § Decided, 6): a kinematic body in `innerBodyLayer`
   that the character carries with it, so rays, bodies and contacts see the character, while the character's own moves
@@ -198,13 +224,14 @@ of those its `QueryFilter` takes, where the bodies are now. A character is met o
   **`ShapeHit`**: the same, the point on the body where they touched and the normal there out of it, and
   `penetrationDepth`, 0 unless the shape started inside the body.
 
-**`QueryFilter` says what a query meets, by object layer, in one of two ways** (AGENTS.jolt.md § Settled):
+**`QueryFilter` says what a query meets, by object layer, in one of three ways** (AGENTS.jolt.md § Settled):
 
 | | meets |
 |---|---|
-| `ctor asLayer(uint32 objectLayer)` | what a body of that layer collides with, by the system's `Layers`: Jolt's default filters, as Unreal's trace channels |
-| `ctor ofLayers(LayerSet layers)` | the bodies of the layers in the set, whatever the system's `Layers` say of them, as Unity's and Godot's layer masks: a ray may meet glass that nothing collides with |
-| `ignore(BodyId body)`, on either | never that body: a character's own inner body, a shooter's own weapon |
+| `ctor asLayer(uint32 objectLayer)` | what a body of that layer collides with, by the system's layers: Jolt's default filters, as Unreal's trace channels. On a layer by sets, it meets a body only when the two meet both ways |
+| `ctor ofLayers(LayerSet layers)` | the bodies of the layers in the set, whatever the system's layers say of them, as Unity's and Godot's layer masks: a ray may meet glass that nothing collides with |
+| `ctor ofGroups(BitSet groups)` | the bodies whose layer's groups share one with `groups`, whatever its mask: the set form for layers by sets. The system finds those layers at each query from a list it keeps for each group, so a query costs the layers it answers, not every layer the system holds: 20,000 rays over one group took 9.7 to 10.7 ms from 2 to 8,192 layers, natively at `--release`, against 8.6 ms over a set of the same layer |
+| `ignore(BodyId body)`, on any | never that body: a character's own inner body, a shooter's own weapon |
 
 A `LayerSet` starts `empty()`, meeting nothing, and takes each layer by `include(objectLayer)`, in any order, once
 however often. A layer the system does not have panics, at the query.

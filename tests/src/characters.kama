@@ -7,6 +7,7 @@ import {
     std::math::F32Vec3,
     std::math::F32Quat,
     std::collections::DynamicArray,
+    std::collections::BitSet,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
     jolt::PhysicsError,
@@ -488,6 +489,35 @@ fn void layerCases(ref Run run) {
         ok: p.x > 2.9 && near(a: p.y, b: 0.0, within: 0.02), why: "it is at (${p.x}, ${p.y})");
 }
 
+// A character in a layer by sets (AGENTS.jolt.md § Decided, 7) stands on a floor in table layer 0, group 0 meeting
+// group 1, since its groups hold 1 and its mask 0; moved to a layer in group 9 alone, it falls through.
+fn void setLayerCases(ref Run run) {
+    PhysicsSystem system = freshSystem();
+    BodyId ground = addFloor(system: ref system);
+    BitSet standing = BitSet.empty();
+    standing.set(index: 1);
+    standing.set(index: 9);
+    BitSet meetsFloor = BitSet.empty();
+    meetsFloor.set(index: 0);
+    BitSet alone = BitSet.empty();
+    alone.set(index: 9);
+    uint32 onFloor = system.objectLayerFor(groups: standing, mask: meetsFloor, broadPhaseLayer: 1);
+    uint32 apart = system.objectLayerFor(groups: alone, mask: alone, broadPhaseLayer: 1);
+    Shape capsule = walkerShape();
+    CharacterId c = system.addCharacter(shape: capsule, settings: walkerSettings(), position: F32Vec3.of(x: 0.0, y: 0.5, z: 0.0),
+        rotation: F32Quat.identity(), objectLayer: onFloor);
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: false);
+    F32Vec3 stood = system.characterPosition(character: c);
+    uint32 g = groundCode(g: system.characterGroundState(character: c));
+    run.check(name: "character: in a layer by sets meeting the floor's group, it stands on the floor",
+        ok: near(a: stood.y, b: 0.0, within: 0.02) && g == 0, why: "it is at ${stood.y}, ground ${g}");
+    system.setCharacterObjectLayer(character: c, objectLayer: apart);
+    walkFor(system: ref system, c: c, walk: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), steps: 60, extended: false);
+    F32Vec3 fell = system.characterPosition(character: c);
+    run.check(name: "character: moved to a layer the floor does not meet, it falls through it", ok: fell.y < -1.0,
+        why: "it is at ${fell.y}");
+}
+
 // A step 0.35 m high, its front at x = 1: the extended update walks up it, the plain update stops at it.
 fn F32Vec3 stairWalk(bool extended) {
     PhysicsSystem system = freshSystem();
@@ -940,6 +970,7 @@ fn void characterCases(ref Run run) {
     fallCases(run: ref run);
     wallCases(run: ref run);
     layerCases(run: ref run);
+    setLayerCases(run: ref run);
     stairCases(run: ref run);
     slopeCases(run: ref run);
     edgeCases(run: ref run);

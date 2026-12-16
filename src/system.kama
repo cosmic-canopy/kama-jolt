@@ -4,7 +4,14 @@
 // `BodyId`s and `CharacterId`s, which are plain data. Jolt's objects point at the system that made them, and kama cannot say that one
 // resource must not outlive another, so the shape that cannot dangle is the one where nothing outlives the system
 // because nothing else owns anything. Dropping the system frees its characters (each removing its inner body), then
-// every body and its layer tables, then its job system.
+// every body and its layer table, then its job system.
+//
+// OBJECT LAYERS (AGENTS.jolt.md § Decided, 7 and 8). Every layer a system holds lives in the seam's one table, which Jolt
+// reads in place of joltc's: the `Layers` it was made with first, table layer i as groups {i} meeting its row, then
+// each layer `objectLayerFor` adds, by a set of groups it is in and a mask of the groups it meets. Two layers meet when
+// each one's groups share one with the other's mask, Jolt's `ObjectLayerPairFilterMask` rule with no fixed count of
+// groups. The same groups, mask and tree always answer the same layer, and a layer is kept for the system's life, as
+// Godot's Jolt module keeps its own.
 //
 // CHARACTERS. A `CharacterVirtual` is not tracked by Jolt's system: the program updates each one itself, before the
 // step, as Jolt's samples do. The system numbers its characters 1, 2, 3… and holds them in that order, so a lookup is a
@@ -22,6 +29,8 @@ import {
     std::math::F32Vec3,
     std::math::F32Quat,
     std::collections::DynamicArray,
+    std::collections::BitSet,
+    std::collections::Map,
     PhysicsError,
     BodyId,
     MotionType,
@@ -58,11 +67,6 @@ import {
     jolt::native::JPH_Init,
     jolt::native::JPH_JobSystemThreadPool_Create,
     jolt::native::JPH_JobSystem_Destroy,
-    jolt::native::JPH_BroadPhaseLayerInterfaceTable_Create,
-    jolt::native::JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer,
-    jolt::native::JPH_ObjectLayerPairFilterTable_Create,
-    jolt::native::JPH_ObjectLayerPairFilterTable_EnableCollision,
-    jolt::native::JPH_ObjectVsBroadPhaseLayerFilterTable_Create,
     jolt::native::JPH_PhysicsSystem_Create,
     jolt::native::JPH_PhysicsSystem_Destroy,
     jolt::native::JPH_PhysicsSystem_Update,
@@ -82,6 +86,8 @@ import {
     jolt::native::JPH_BodyInterface_GetAngularVelocity,
     jolt::native::JPH_BodyInterface_IsActive,
     jolt::native::JPH_BodyInterface_GetMotionType,
+    jolt::native::JPH_BodyInterface_GetObjectLayer,
+    jolt::native::JPH_BodyInterface_SetObjectLayer,
     jolt::native::JPH_BodyInterface_MoveKinematic,
     jolt::native::JPH_BodyInterface_SetPositionAndRotation,
     jolt::native::JPH_BodyInterface_SetLinearVelocity,
@@ -121,6 +127,15 @@ import {
     jolt::native::jolt_seam_cast_ray,
     jolt::native::jolt_seam_cast_shape,
     jolt::native::jolt_seam_body_settings_mass,
+    jolt::native::jolt_seam_layers_create,
+    jolt::native::jolt_seam_layers_destroy,
+    jolt::native::jolt_seam_layers_trees,
+    jolt::native::jolt_seam_layers_pairs,
+    jolt::native::jolt_seam_layers_layer_vs_tree,
+    jolt::native::jolt_seam_layers_hand_over,
+    jolt::native::jolt_seam_layers_add,
+    jolt::native::jolt_seam_layers_collides,
+    jolt::native::jolt_seam_layers_tree,
 };
 
 export { PhysicsSystem };
@@ -129,10 +144,7 @@ type resource PhysicsSystem {
     UnsafePtr system;      // JPH_PhysicsSystem*
     UnsafePtr jobs;        // JPH_JobSystem*
     UnsafePtr bodies;      // JPH_BodyInterface*, the system's own
-    UnsafePtr broadPhaseLayers;     // the three tables it was made with, which it deletes with itself
-    UnsafePtr layerPairs;
-    UnsafePtr layerVsBroadPhase;
-    uint32 layerCount;
+    ObjectLayers layers;   // every object layer it holds, by the seam's table
     uint32 capacity;
     UnsafePtr crowd;                        // JPH_CharacterVsCharacterCollision*, Jolt's simple one
     DynamicArray<Held> characters;          // in the order made, which is the order of their ids
@@ -149,41 +161,40 @@ type resource PhysicsSystem {
         jc.numThreads = settings.threads > 0 ? settings.threads : -1;
         UnsafePtr js = JPH_JobSystemThreadPool_Create(config: addr(of: jc));
 
+        // The table's layers first, in order, so table layer i is object layer i: groups {i}, meeting its row.
+        ObjectLayers table = ObjectLayers.create(trees: layers.broadPhaseLayers());
         uint32 objects = layers.objectLayers();
-        uint32 broadPhases = layers.broadPhaseLayers();
-        UnsafePtr bpl = JPH_BroadPhaseLayerInterfaceTable_Create(numObjectLayers: objects, numBroadPhaseLayers: broadPhases);
         for (uint32 i = 0; i < objects; i = i + 1) {
-            JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(bpInterface: bpl, objectLayer: i,
-                broadPhaseLayer: layers.broadPhaseOfLayer(objectLayer: i));
+            BitSet groups = BitSet.empty();
+            groups.set(index: cast<isize>(i));
+            BitSet row = BitSet.empty();
+            for (isize p = 0; p < layers.pairCount(); p = p + 1) {
+                uint32 a = layers.pairFirst(pair: p);
+                uint32 b = layers.pairSecond(pair: p);
+                if (a == i) { row.set(index: cast<isize>(b)); }
+                if (b == i) { row.set(index: cast<isize>(a)); }
+            }
+            uint32 id = table.layerFor(groups: groups, mask: row, tree: cast<uint32>(layers.broadPhaseOfLayer(objectLayer: i)));
         }
-        UnsafePtr pairs = JPH_ObjectLayerPairFilterTable_Create(numObjectLayers: objects);
-        for (isize p = 0; p < layers.pairCount(); p = p + 1) {
-            JPH_ObjectLayerPairFilterTable_EnableCollision(objectFilter: pairs, layer1: layers.pairFirst(pair: p),
-                layer2: layers.pairSecond(pair: p));
-        }
-        UnsafePtr ovb = JPH_ObjectVsBroadPhaseLayerFilterTable_Create(broadPhaseLayerInterface: bpl,
-            numBroadPhaseLayers: broadPhases, objectLayerPairFilter: pairs, numObjectLayers: objects);
 
-        // The system takes the three tables and deletes them with itself.
+        // The system takes Jolt's three objects over the table and deletes them with itself.
         JPH_PhysicsSystemSettings ss = JPH_PhysicsSystemSettings.zero();
         ss.maxBodies = settings.maxBodies;
         ss.numBodyMutexes = 0;
         ss.maxBodyPairs = settings.maxBodyPairs;
         ss.maxContactConstraints = settings.maxContactConstraints;
-        ss.broadPhaseLayerInterface = bpl;
-        ss.objectLayerPairFilter = pairs;
-        ss.objectVsBroadPhaseLayerFilter = ovb;
+        ss.broadPhaseLayerInterface = table.trees();
+        ss.objectLayerPairFilter = table.pairs();
+        ss.objectVsBroadPhaseLayerFilter = table.layerVsTree();
         UnsafePtr sys = JPH_PhysicsSystem_Create(settings: addr(of: ss));
+        table.handOver();
         JPH_Vec3 g = JPH_Vec3.of(x: settings.gravity.x, y: settings.gravity.y, z: settings.gravity.z);
         JPH_PhysicsSystem_SetGravity(system: sys, value: addr(of: g));
 
         this.system = sys;
         this.jobs = js;
         this.bodies = JPH_PhysicsSystem_GetBodyInterface(system: sys);
-        this.broadPhaseLayers = bpl;
-        this.layerPairs = pairs;
-        this.layerVsBroadPhase = ovb;
-        this.layerCount = objects;
+        this.layers = give table;
         this.capacity = settings.maxBodies;
         this.crowd = JPH_CharacterVsCharacterCollision_CreateSimple();
         this.characters = DynamicArray.empty();
@@ -207,7 +218,7 @@ type resource PhysicsSystem {
     // is refused as `MassRefused`, and nothing is added.
     public unsafe fn Result<BodyId, PhysicsError> addBody(const ref Shape shape, BodyCreationSettings settings)
     {
-        if (settings.objectLayer >= this.layerCount) { panic(msg: "PhysicsSystem.addBody: no such object layer"); }
+        if (settings.objectLayer >= this.layers.count()) { panic(msg: "PhysicsSystem.addBody: no such object layer"); }
         match (settings.mass) {
             case Some(value: m): { if (!aboveZero(x: m)) { return Result::Err(error: PhysicsError::MassRefused); } }
             case None: { }
@@ -292,6 +303,63 @@ type resource PhysicsSystem {
     public unsafe const fn MotionType motionType(BodyId body)
     {
         return motionOf(m: JPH_BodyInterface_GetMotionType(bodyInterface: this.bodies, bodyID: body.raw()));
+    }
+
+    // ---- object layers -----------------------------------------------------------------------------------------------
+
+    // The object layer of the bodies in `groups` that meet the bodies in the groups of `mask`, sorted into the
+    // broad-phase layer `broadPhaseLayer`, added if the system lacks it. Two layers meet when each one's groups share
+    // one with the other's mask. The same three always answer the same layer, the sets equal by their bits whatever
+    // their room; a layer is kept for the system's life. Called between steps.
+    public unsafe fn uint32 objectLayerFor(const ref BitSet groups, const ref BitSet mask, uint32 broadPhaseLayer)
+    {
+        if (broadPhaseLayer >= this.layers.treeCount()) {
+            panic(msg: "PhysicsSystem.objectLayerFor: no such broad-phase layer");
+        }
+        return this.layers.layerFor(groups: groups, mask: mask, tree: broadPhaseLayer);
+    }
+
+    // How many object layers the system holds: its `Layers`' and each one `objectLayerFor` added.
+    public const fn uint32 objectLayerCount() { return this.layers.count(); }
+
+    // Whether bodies of layers `a` and `b` meet, as Jolt reads it.
+    public unsafe const fn bool collides(uint32 a, uint32 b)
+    {
+        if (a >= this.layers.count() || b >= this.layers.count()) { panic(msg: "PhysicsSystem.collides: no such object layer"); }
+        return this.layers.collides(a: a, b: b);
+    }
+
+    // The broad-phase layer the bodies of `objectLayer` are sorted into.
+    public unsafe const fn uint32 broadPhaseLayerOf(uint32 objectLayer)
+    {
+        if (objectLayer >= this.layers.count()) { panic(msg: "PhysicsSystem.broadPhaseLayerOf: no such object layer"); }
+        return this.layers.treeOf(layer: objectLayer);
+    }
+
+    // Moves `body` to `objectLayer`, Jolt's `BodyInterface::SetObjectLayer`: from its next step it meets what that layer
+    // meets, in that layer's broad-phase tree. A body the system does not hold is left alone, as Jolt leaves it.
+    public unsafe fn void setObjectLayer(BodyId body, uint32 objectLayer)
+    {
+        if (objectLayer >= this.layers.count()) { panic(msg: "PhysicsSystem.setObjectLayer: no such object layer"); }
+        JPH_BodyInterface_SetObjectLayer(bodyInterface: this.bodies, bodyId: body.raw(), layer: objectLayer);
+    }
+
+    // The object layer `body` is in; 4294967295, Jolt's invalid layer, for a body the system does not hold.
+    public unsafe const fn uint32 objectLayer(BodyId body)
+    {
+        return JPH_BodyInterface_GetObjectLayer(bodyInterface: this.bodies, bodyId: body.raw());
+    }
+
+    // Moves `character` to `objectLayer`, which its next update moves it as. Its inner body, if it has one, is a body,
+    // moved by `setObjectLayer`.
+    public unsafe fn void setCharacterObjectLayer(CharacterId character, uint32 objectLayer)
+    {
+        if (objectLayer >= this.layers.count()) {
+            panic(msg: "PhysicsSystem.setCharacterObjectLayer: no such object layer");
+        }
+        isize at = this.slotOf(character: character);
+        Held h = this.characters[at];
+        this.characters[at] = Held.of(handle: h.handle, id: h.id, layer: objectLayer);
     }
 
     // ---- moving bodies ---------------------------------------------------------------------------------------------
@@ -394,7 +462,7 @@ type resource PhysicsSystem {
     public unsafe fn CharacterId addCharacter(const ref Shape shape, CharacterVirtualSettings settings, F32Vec3 position,
         F32Quat rotation, uint32 objectLayer)
     {
-        if (objectLayer >= this.layerCount) { panic(msg: "PhysicsSystem.addCharacter: no such object layer"); }
+        if (objectLayer >= this.layers.count()) { panic(msg: "PhysicsSystem.addCharacter: no such object layer"); }
         UnsafePtr ch = this.makeCharacter(shape: shape.raw(), settings: settings, position: position, rotation: rotation,
             innerShape: null, innerLayer: 0);
         return this.hold(handle: ch, objectLayer: objectLayer);
@@ -408,7 +476,7 @@ type resource PhysicsSystem {
         CharacterVirtualSettings settings, F32Vec3 position, F32Quat rotation, uint32 objectLayer, const ref Shape innerBodyShape,
         uint32 innerBodyLayer)
     {
-        if (objectLayer >= this.layerCount || innerBodyLayer >= this.layerCount) {
+        if (objectLayer >= this.layers.count() || innerBodyLayer >= this.layers.count()) {
             panic(msg: "PhysicsSystem.addCharacterWithInnerBody: no such object layer");
         }
         UnsafePtr ch = this.makeCharacter(shape: shape.raw(), settings: settings, position: position, rotation: rotation,
@@ -591,13 +659,15 @@ type resource PhysicsSystem {
     // one starting inside a convex body meets it at once, at fraction 0. A character is met only by its inner body.
     public unsafe const fn Optional<RayHit> castRay(F32Vec3 origin, F32Vec3 direction, const ref QueryFilter filter)
     {
-        jolt_seam_filter f = filter.native(layerCount: this.layerCount);
+        DynamicArray<uint32> byGroups = DynamicArray.empty();
+        if (filter.isByGroups()) { byGroups = this.layers.inGroups(groups: filter.groupsMet()); }
+        jolt_seam_filter f = filter.native(layerCount: this.layers.count(), byGroups: byGroups);
         JPH_Vec3 o = toJolt(v: origin);
         JPH_Vec3 d = toJolt(v: direction);
         jolt_seam_hit h = jolt_seam_hit.zero();
         bool met = jolt_seam_cast_ray(system: cast<UnsafeConstPtr>(this.system),
-            broadPhaseLayers: cast<UnsafeConstPtr>(this.broadPhaseLayers), objectLayerPairs: cast<UnsafeConstPtr>(this.layerPairs),
-            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layerVsBroadPhase), filter: addr(of: f), origin: addr(of: o),
+            broadPhaseLayers: cast<UnsafeConstPtr>(this.layers.trees()), objectLayerPairs: cast<UnsafeConstPtr>(this.layers.pairs()),
+            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layers.layerVsTree()), filter: addr(of: f), origin: addr(of: o),
             direction: addr(of: d), hit: addr(of: h));
         if (!met) { return Optional::None; }
         return Optional::Some(value: RayHit.of(body: BodyId.fromRaw(raw: h.body), fraction: h.fraction,
@@ -611,14 +681,16 @@ type resource PhysicsSystem {
     public unsafe const fn Optional<ShapeHit> castShape(const ref Shape shape, F32Vec3 position, F32Quat rotation, F32Vec3 direction,
         const ref QueryFilter filter)
     {
-        jolt_seam_filter f = filter.native(layerCount: this.layerCount);
+        DynamicArray<uint32> byGroups = DynamicArray.empty();
+        if (filter.isByGroups()) { byGroups = this.layers.inGroups(groups: filter.groupsMet()); }
+        jolt_seam_filter f = filter.native(layerCount: this.layers.count(), byGroups: byGroups);
         JPH_Vec3 p = toJolt(v: position);
         JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
         JPH_Vec3 d = toJolt(v: direction);
         jolt_seam_hit h = jolt_seam_hit.zero();
         bool met = jolt_seam_cast_shape(system: cast<UnsafeConstPtr>(this.system),
-            broadPhaseLayers: cast<UnsafeConstPtr>(this.broadPhaseLayers), objectLayerPairs: cast<UnsafeConstPtr>(this.layerPairs),
-            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layerVsBroadPhase), filter: addr(of: f),
+            broadPhaseLayers: cast<UnsafeConstPtr>(this.layers.trees()), objectLayerPairs: cast<UnsafeConstPtr>(this.layers.pairs()),
+            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layers.layerVsTree()), filter: addr(of: f),
             shape: cast<UnsafeConstPtr>(shape.raw()), position: addr(of: p), rotation: addr(of: r), direction: addr(of: d),
             hit: addr(of: h));
         if (!met) { return Optional::None; }
@@ -705,6 +777,139 @@ type value Held {
     public uint32 layer;
 
     public ctor of(usize handle, uint32 id, uint32 layer) { this.handle = handle; this.id = id; this.layer = layer; }
+}
+
+// Every object layer a system holds: the seam's table, which Jolt reads, and each layer's groups, mask and tree by its
+// id, with the id the three answer.
+type resource ObjectLayers {
+    UnsafePtr table;                    // jolt_seam_layers*
+    uint32 treeLimit;
+    DynamicArray<LayerKey> byId;
+    Map<LayerKey, uint32> ids;
+    // Each group's layers, ascending, so a query by groups costs the layers it answers, not every layer.
+    Map<isize, isize> listOfGroup;
+    DynamicArray<DynamicArray<uint32>> inGroup;
+
+    friend PhysicsSystem[create, layerFor, count, treeCount, collides, treeOf, inGroups, trees, pairs, layerVsTree, handOver];
+
+    unsafe ctor create(uint32 trees)
+    {
+        this.table = jolt_seam_layers_create(trees: trees);
+        this.treeLimit = trees;
+        this.byId = DynamicArray.empty();
+        this.ids = Map.empty();
+        this.listOfGroup = Map.empty();
+        this.inGroup = DynamicArray.empty();
+    }
+
+    unsafe ~ObjectLayers() { jolt_seam_layers_destroy(layers: this.table); }
+
+    // The layer of `groups` meeting `mask` in `tree`, added if the table lacks it: it meets each layer whose groups
+    // share one with `mask` and whose mask shares one with `groups`, and itself when `groups` and `mask` share one.
+    unsafe fn uint32 layerFor(const ref BitSet groups, const ref BitSet mask, uint32 tree)
+    {
+        LayerKey key = LayerKey.of(groups: copyOf(s: groups), mask: copyOf(s: mask), tree: tree);
+        Optional<uint32> known = this.ids.get(key: key);
+        match (known) {
+            case Some(value: id): { return id; }
+            case None: { }
+        };
+        DynamicArray<uint32> meets = DynamicArray.empty();
+        for (isize j = 0; j < this.byId.length(); j = j + 1) {
+            if (this.byId[j].meets(groups: groups, mask: mask)) { meets.add(item: cast<uint32>(j)); }
+        }
+        bool itself = !groups.isDisjoint(other: mask);
+        uint32 id = jolt_seam_layers_add(layers: this.table, tree: cast<uint8>(tree), meets: meets.dataPtr(),
+            count: cast<uint32>(meets.length()), meetsItself: itself);
+        this.byId.add(item: LayerKey.of(groups: copyOf(s: groups), mask: copyOf(s: mask), tree: tree));
+        this.ids.put(key: give key, value: id);
+        foreach (isize g in groups) {
+            Optional<isize> listed = this.listOfGroup.get(key: g);
+            isize k = this.inGroup.length();
+            match (listed) {
+                case Some(value: at): { k = at; }
+                case None: {
+                    DynamicArray<uint32> fresh = DynamicArray.empty();
+                    this.inGroup.add(item: give fresh);
+                    this.listOfGroup.put(key: g, value: k);
+                }
+            };
+            this.inGroup[k].add(item: id);
+        }
+        return id;
+    }
+
+    const fn uint32 count() { return cast<uint32>(this.byId.length()); }
+    const fn uint32 treeCount() { return this.treeLimit; }
+    unsafe const fn bool collides(uint32 a, uint32 b) { return jolt_seam_layers_collides(layers: cast<UnsafeConstPtr>(this.table), a: a, b: b); }
+    unsafe const fn uint32 treeOf(uint32 layer) { return jolt_seam_layers_tree(layers: cast<UnsafeConstPtr>(this.table), layer: layer); }
+
+    // The layers whose groups share one with `groups`, ascending as the seam's set filter searches them, for a query by
+    // groups: each group's list marked in a set of layers, read back in order, so a layer in two of them is named once.
+    unsafe const fn DynamicArray<uint32> inGroups(const ref BitSet groups)
+    {
+        BitSet marked = BitSet.withCapacity(bits: this.byId.length());
+        foreach (isize g in groups) {
+            Optional<isize> listed = this.listOfGroup.get(key: g);
+            match (listed) {
+                case Some(value: k): {
+                    foreach (uint32 id in this.inGroup[k]) { marked.set(index: cast<isize>(id)); }
+                }
+                case None: { }
+            };
+        }
+        DynamicArray<uint32> found = DynamicArray.empty();
+        foreach (isize i in marked) { found.add(item: cast<uint32>(i)); }
+        return found;
+    }
+
+    unsafe const fn UnsafePtr trees() { return jolt_seam_layers_trees(layers: cast<UnsafeConstPtr>(this.table)); }
+    unsafe const fn UnsafePtr pairs() { return jolt_seam_layers_pairs(layers: cast<UnsafeConstPtr>(this.table)); }
+    unsafe const fn UnsafePtr layerVsTree() { return jolt_seam_layers_layer_vs_tree(layers: cast<UnsafeConstPtr>(this.table)); }
+    unsafe fn void handOver() { jolt_seam_layers_hand_over(layers: this.table); }
+}
+
+// One object layer's groups, mask and tree: equal when all three are, each set by its bits whatever its room.
+type resource LayerKey implements Equatable<This>, Hashable {
+    BitSet groups;
+    BitSet mask;
+    uint32 tree;
+
+    friend ObjectLayers[of, meets];
+
+    ctor of(BitSet groups, BitSet mask, uint32 tree) { this.groups = give groups; this.mask = give mask; this.tree = tree; }
+
+    public unsafe const fn bool equals(const ref LayerKey other)
+    {
+        return this.tree == other.treeIs() && this.groups.equals(other: other.groupsAre()) && this.mask.equals(other: other.maskIs());
+    }
+
+    // The sets' hashes and the tree combined by FNV-1a, as `BitSet.hash` combines its words.
+    public unsafe const fn uint64 hash()
+    {
+        uint64 h = 14695981039346656037ui64;
+        h = (h ^ this.groups.hash()) * 1099511628211ui64;
+        h = (h ^ this.mask.hash()) * 1099511628211ui64;
+        return (h ^ cast<uint64>(this.tree)) * 1099511628211ui64;
+    }
+
+    // Whether a layer of `groups` meeting `mask` meets this one: each one's groups share one with the other's mask.
+    unsafe const fn bool meets(const ref BitSet groups, const ref BitSet mask)
+    {
+        return !groups.isDisjoint(other: this.mask) && !this.groups.isDisjoint(other: mask);
+    }
+
+    const fn uint32 treeIs() { return this.tree; }
+    const fn const ref BitSet groupsAre() { return this.groups; }
+    const fn const ref BitSet maskIs() { return this.mask; }
+}
+
+// A copy of `s` in the room its bits need.
+unsafe fn BitSet copyOf(const ref BitSet s)
+{
+    BitSet c = BitSet.empty();
+    foreach (isize i in s) { c.set(index: i); }
+    return give c;
 }
 
 fn JPH_Vec3 toJolt(F32Vec3 v) { return JPH_Vec3.of(x: v.x, y: v.y, z: v.z); }

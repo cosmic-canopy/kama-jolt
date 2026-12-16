@@ -18,6 +18,7 @@ import {
     jolt::MotionType,
     jolt::CharacterId,
     jolt::PhysicsError,
+    std::collections::BitSet,
     jolt::QueryFilter,
     jolt::LayerSet,
     jolt::RayHit,
@@ -32,10 +33,10 @@ import {
 
 export { listMisuses, runMisuse };
 
-comptime int32 MISUSES = 18;
+comptime int32 MISUSES = 22;
 
 fn string misuseName(int32 i) {
-    if (i == 0) { return "layers-none"; }
+    if (i == 0) { return "layer-for-broad-phase-layer"; }
     if (i == 1) { return "layers-no-broad-phase"; }
     if (i == 2) { return "layers-too-many-broad-phases"; }
     if (i == 3) { return "assign-object-layer"; }
@@ -52,11 +53,15 @@ fn string misuseName(int32 i) {
     if (i == 14) { return "query-layer-set"; }
     if (i == 15) { return "move-kinematic-static"; }
     if (i == 16) { return "move-kinematic-removed"; }
-    return "move-kinematic-no-time";
+    if (i == 17) { return "move-kinematic-no-time"; }
+    if (i == 18) { return "set-object-layer"; }
+    if (i == 19) { return "set-character-object-layer"; }
+    if (i == 20) { return "collides-object-layer"; }
+    return "broad-phase-layer-of";
 }
 
 fn string misuseMessage(int32 i) {
-    if (i == 0) { return "Layers: a system needs one object layer at least"; }
+    if (i == 0) { return "PhysicsSystem.objectLayerFor: no such broad-phase layer"; }
     if (i == 1 || i == 2) { return "Layers: broad-phase layers are 1 to 254"; }
     if (i == 3) { return "Layers.assign: no such object layer"; }
     if (i == 4) { return "Layers.assign: no such broad-phase layer"; }
@@ -68,6 +73,10 @@ fn string misuseMessage(int32 i) {
     if (i == 14) { return "PhysicsSystem: a query over a set of layers names no such object layer"; }
     if (i == 15 || i == 16) { return "PhysicsSystem.moveKinematic: no body that moves, static or not this system's"; }
     if (i == 17) { return "PhysicsSystem.moveKinematic: a time not above 0, or not finite"; }
+    if (i == 18) { return "PhysicsSystem.setObjectLayer: no such object layer"; }
+    if (i == 19) { return "PhysicsSystem.setCharacterObjectLayer: no such object layer"; }
+    if (i == 20) { return "PhysicsSystem.collides: no such object layer"; }
+    if (i == 21) { return "PhysicsSystem.broadPhaseLayerOf: no such object layer"; }
     return "PhysicsSystem: no such character, removed or never this system's";
 }
 
@@ -96,7 +105,13 @@ fn void addInner(ref PhysicsSystem system, uint32 objectLayer, uint32 innerLayer
 // Makes the call `name` names. It returns only when that call did not panic, or when no misuse has the name: either is a
 // failure, which the run's exit says.
 fn uint8 runMisuse(const ref string name) {
-    if (name == "layers-none") { Layers l = Layers.create(objectLayers: 0, broadPhaseLayers: 1); }
+    if (name == "layer-for-broad-phase-layer") {
+        // Jolt's own two trees, so tree 2 is the first past them.
+        PhysicsSystem system = twoLayers();
+        BitSet groups = BitSet.empty();
+        groups.set(index: 0);
+        uint32 l = system.objectLayerFor(groups: groups, mask: groups, broadPhaseLayer: 2);
+    }
     if (name == "layers-no-broad-phase") { Layers l = Layers.create(objectLayers: 2, broadPhaseLayers: 0); }
     if (name == "layers-too-many-broad-phases") { Layers l = Layers.create(objectLayers: 2, broadPhaseLayers: 255); }
     if (name == "assign-object-layer") {
@@ -197,6 +212,27 @@ fn uint8 runMisuse(const ref string name) {
         BodyId b = addBodyOrStop(system: ref system, shape: cube, settings: s);
         system.moveKinematic(body: b, targetPosition: F32Vec3.of(x: 1.0, y: 0.0, z: 0.0), targetRotation: F32Quat.identity(),
             deltaTime: 0.0);
+    }
+    if (name == "set-object-layer") {
+        PhysicsSystem system = twoLayers();
+        Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+        BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0),
+            rotation: F32Quat.identity(), motionType: MotionType::Dynamic, objectLayer: 1);
+        BodyId b = addBodyOrStop(system: ref system, shape: cube, settings: s);
+        system.setObjectLayer(body: b, objectLayer: 2);
+    }
+    if (name == "set-character-object-layer") {
+        PhysicsSystem system = twoLayers();
+        CharacterId c = addWalker(system: ref system, at: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0));
+        system.setCharacterObjectLayer(character: c, objectLayer: 2);
+    }
+    if (name == "collides-object-layer") {
+        PhysicsSystem system = twoLayers();
+        bool met = system.collides(a: 1, b: 2);
+    }
+    if (name == "broad-phase-layer-of") {
+        PhysicsSystem system = twoLayers();
+        uint32 tree = system.broadPhaseLayerOf(objectLayer: 2);
     }
     println(s: "jolt misuse ${name}: returned, which no misuse may");
     return 3;

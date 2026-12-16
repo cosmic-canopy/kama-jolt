@@ -19,9 +19,21 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one not above 0 or not finite refused as `PhysicsError::MassRefused`, a new kind.
 - `updateCharacterGroundVelocity`, Jolt's `UpdateGroundVelocity`: the velocity of the body a character stands on read
   anew, for ground the program moves.
+- Object layers by group and mask, with no fixed count of groups (JOLT-13; AGENTS.jolt.md § Decided, 7 and 8):
+  `PhysicsSystem.objectLayerFor(groups, mask, broadPhaseLayer)` answers the layer of bodies in a set of groups that
+  meet a set of groups, sorted into a tree, added between steps if the system lacks it, and the same three always the
+  same layer. Two layers meet when each one's groups share one with the other's mask. Read back by
+  `objectLayerCount`, `collides` and `broadPhaseLayerOf`.
+- `setObjectLayer(body, objectLayer)` and `objectLayer(body)`, Jolt's `SetObjectLayer` and `GetObjectLayer`, and
+  `setCharacterObjectLayer`.
+- `QueryFilter.ofGroups(groups)`: a query meeting the bodies whose layer's groups share one with the query's.
 
 ### Changed
 
+- Every system's layers live in a table of the seam's own, which Jolt reads in place of joltc's and which grows between
+  steps; `Layers`' table layer i is the system's object layer i, in group i. The determinism scene's hash is unchanged
+  on it.
+- `Layers.create` takes no object layer, for a system whose layers are all by sets.
 - The determinism scene gains a kinematic paddle, a dense cube, a ball of a given mass, pushes, velocities set and a
   teleport, and its hash is re-recorded.
 - SPEC § Determinism names a program's own arithmetic as a condition of the same bits: kama's `reproducible-float`,

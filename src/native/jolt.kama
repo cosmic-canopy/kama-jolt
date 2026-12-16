@@ -19,9 +19,6 @@ export {
     JPH_MotionType, JPH_Activation, JPH_GroundState, JPH_BackFaceMode,
     JPH_INVALID_BODY_ID,
     JPH_Init, JPH_JobSystemThreadPool_Create, JPH_JobSystem_Destroy,
-    JPH_BroadPhaseLayerInterfaceTable_Create, JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer,
-    JPH_ObjectLayerPairFilterTable_Create, JPH_ObjectLayerPairFilterTable_EnableCollision,
-    JPH_ObjectVsBroadPhaseLayerFilterTable_Create,
     JPH_PhysicsSystem_Create, JPH_PhysicsSystem_Destroy, JPH_PhysicsSystem_Update,
     JPH_PhysicsSystem_OptimizeBroadPhase, JPH_PhysicsSystem_GetBodyInterface, JPH_PhysicsSystem_SetGravity,
     JPH_PhysicsSystem_GetNumBodies,
@@ -32,6 +29,7 @@ export {
     JPH_BodyInterface_GetPosition, JPH_BodyInterface_GetRotation,
     JPH_BodyInterface_GetLinearVelocity, JPH_BodyInterface_GetAngularVelocity,
     JPH_BodyInterface_IsActive, JPH_BodyInterface_GetMotionType, JPH_BodyInterface_MoveKinematic,
+    JPH_BodyInterface_GetObjectLayer, JPH_BodyInterface_SetObjectLayer,
     JPH_BodyInterface_SetPositionAndRotation, JPH_BodyInterface_SetLinearVelocity, JPH_BodyInterface_SetAngularVelocity,
     JPH_BodyInterface_AddForce, JPH_BodyInterface_AddForce2, JPH_BodyInterface_AddTorque, JPH_BodyInterface_AddImpulse,
     JPH_BodyInterface_AddImpulse2, JPH_BodyInterface_AddAngularImpulse,
@@ -50,6 +48,9 @@ export {
     jolt_seam_character_virtual_defaults, jolt_seam_character_virtual_create, jolt_seam_extended_update_defaults,
     jolt_seam_concurrency, jolt_seam_max_bodies, jolt_seam_max_body_pairs, jolt_seam_max_contact_constraints,
     jolt_seam_cast_ray, jolt_seam_cast_shape, jolt_seam_body_settings_mass,
+    jolt_seam_layers_create, jolt_seam_layers_destroy, jolt_seam_layers_trees, jolt_seam_layers_pairs,
+    jolt_seam_layers_layer_vs_tree, jolt_seam_layers_hand_over, jolt_seam_layers_add, jolt_seam_layers_collides,
+    jolt_seam_layers_tree,
 };
 
 extern "joltc.h";
@@ -209,12 +210,6 @@ extern fn bool JPH_Init();
 extern fn UnsafePtr JPH_JobSystemThreadPool_Create(UnsafeConstPtr<JobSystemThreadPoolConfig> config);
 extern fn void JPH_JobSystem_Destroy(UnsafePtr jobSystem);
 
-extern fn UnsafePtr JPH_BroadPhaseLayerInterfaceTable_Create(uint32 numObjectLayers, uint32 numBroadPhaseLayers);
-extern fn void JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(UnsafePtr bpInterface, uint32 objectLayer, uint8 broadPhaseLayer);
-extern fn UnsafePtr JPH_ObjectLayerPairFilterTable_Create(uint32 numObjectLayers);
-extern fn void JPH_ObjectLayerPairFilterTable_EnableCollision(UnsafePtr objectFilter, uint32 layer1, uint32 layer2);
-extern fn UnsafePtr JPH_ObjectVsBroadPhaseLayerFilterTable_Create(UnsafePtr broadPhaseLayerInterface, uint32 numBroadPhaseLayers, UnsafePtr objectLayerPairFilter, uint32 numObjectLayers);
-
 extern fn UnsafePtr JPH_PhysicsSystem_Create(UnsafeConstPtr<JPH_PhysicsSystemSettings> settings);
 extern fn void JPH_PhysicsSystem_Destroy(UnsafePtr system);
 extern fn int32 JPH_PhysicsSystem_Update(UnsafePtr system, float32 deltaTime, int32 collisionSteps, UnsafePtr jobSystem);
@@ -241,6 +236,8 @@ extern fn void JPH_BodyInterface_GetLinearVelocity(UnsafePtr bodyInterface, uint
 extern fn void JPH_BodyInterface_GetAngularVelocity(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> angularVelocity);
 extern fn bool JPH_BodyInterface_IsActive(UnsafeConstPtr bodyInterface, uint32 bodyID);
 extern fn JPH_MotionType JPH_BodyInterface_GetMotionType(UnsafePtr bodyInterface, uint32 bodyID);
+extern fn uint32 JPH_BodyInterface_GetObjectLayer(UnsafePtr bodyInterface, uint32 bodyId);
+extern fn void JPH_BodyInterface_SetObjectLayer(UnsafePtr bodyInterface, uint32 bodyId, uint32 layer);
 // joltc takes a moving body's vectors as `JPH_Vec3*` where it only reads them (its RVec3 is its Vec3 in single
 // precision), so they are `UnsafePtr` here, as the header says.
 extern fn void JPH_BodyInterface_MoveKinematic(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> targetPosition, UnsafePtr<JPH_Quat> targetRotation, float32 deltaTime);
@@ -291,4 +288,13 @@ extern fn UnsafePtr jolt_seam_character_virtual_create(UnsafeConstPtr<JPH_Charac
 extern fn void jolt_seam_extended_update_defaults(UnsafePtr<JPH_ExtendedUpdateSettings> settings);
 extern fn void jolt_seam_body_settings_mass(UnsafePtr settings, float32 mass);
 extern fn bool jolt_seam_cast_ray(UnsafeConstPtr system, UnsafeConstPtr broadPhaseLayers, UnsafeConstPtr objectLayerPairs, UnsafeConstPtr objectVsBroadPhase, UnsafeConstPtr<jolt_seam_filter> filter, UnsafeConstPtr<JPH_Vec3> origin, UnsafeConstPtr<JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);
+extern fn UnsafePtr jolt_seam_layers_create(uint32 trees);
+extern fn void jolt_seam_layers_destroy(UnsafePtr layers);
+extern fn UnsafePtr jolt_seam_layers_trees(UnsafeConstPtr layers);
+extern fn UnsafePtr jolt_seam_layers_pairs(UnsafeConstPtr layers);
+extern fn UnsafePtr jolt_seam_layers_layer_vs_tree(UnsafeConstPtr layers);
+extern fn void jolt_seam_layers_hand_over(UnsafePtr layers);
+extern fn uint32 jolt_seam_layers_add(UnsafePtr layers, uint8 tree, UnsafeConstPtr<uint32> meets, uint32 count, bool meetsItself);
+extern fn bool jolt_seam_layers_collides(UnsafeConstPtr layers, uint32 a, uint32 b);
+extern fn uint32 jolt_seam_layers_tree(UnsafeConstPtr layers, uint32 layer);
 extern fn bool jolt_seam_cast_shape(UnsafeConstPtr system, UnsafeConstPtr broadPhaseLayers, UnsafeConstPtr objectLayerPairs, UnsafeConstPtr objectVsBroadPhase, UnsafeConstPtr<jolt_seam_filter> filter, UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr<JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);

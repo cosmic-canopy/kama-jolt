@@ -1,13 +1,19 @@
-// Layers: what collides with what, as said, and the broad-phase layer each object layer is sorted into.
+// Layers: what collides with what, as said, and the broad-phase layer each object layer is sorted into. Then object
+// layers by group and mask (AGENTS.jolt.md § Decided, 7 and 8): the same sets and tree always the same layer, two
+// meeting only when each one's groups share one with the other's mask, any group number, the table one form of it, a
+// layer added between steps, a body moved to another, and queries by groups.
 
 import {
     std::math::F32Vec3,
+    std::collections::BitSet,
     jolt::PhysicsSystem,
     jolt::PhysicsSettings,
     jolt::Layers,
     jolt::Shape,
     jolt::BodyId,
     jolt::StepReport,
+    jolt::QueryFilter,
+    jolt::RayHit,
     Run,
     makeSystem,
     makeShape,
@@ -21,16 +27,22 @@ export { layerCases };
 // A sphere dropped from 2 m onto a floor in layer 0, the sphere in layer 1, for two seconds: where it ends.
 fn float32 dropOnto(const ref Layers layers) {
     PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+    return dropIn(system: ref system, floorLayer: 0, ballLayer: 1);
+}
+
+// A sphere of radius 0.5 dropped from 2 m onto a floor whose top is at 0, each in the object layer named, for two
+// seconds: where it ends. On the floor it rests at about 0.49; through it, below -2.
+fn float32 dropIn(ref PhysicsSystem system, uint32 floorLayer, uint32 ballLayer) {
     Shape floorShape = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 10.0, y: 0.5, z: 10.0)));
     Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
-    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: 0));
-    BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 2.0, z: 0.0), layer: 1));
+    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: floorLayer));
+    BodyId sphere = addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 2.0, z: 0.0), layer: ballLayer));
     for (int32 i = 0; i < 120; i = i + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
     F32Vec3 p = system.position(body: sphere);
     return p.y;
 }
 
-fn void layerCases(ref Run run) {
+fn void tableCases(ref Run run) {
     Layers two = Layers.movingAndStatic();
     uint32 objects = two.objectLayers();
     uint32 broad = two.broadPhaseLayers();
@@ -64,4 +76,299 @@ fn void layerCases(ref Run run) {
     float32 onTop = dropOnto(layers: together);
     run.check(name: "layers: layers made by hand, assigned and said to collide, collide as Jolt's own pair does",
         ok: onTop > 0.45, why: "it ended at ${onTop}");
+}
+
+// ---- object layers by group and mask --------------------------------------------------------------------------------
+
+fn BitSet groupSet(isize a) {
+    BitSet s = BitSet.empty();
+    s.set(index: a);
+    return give s;
+}
+
+fn BitSet groupPair(isize a, isize b) {
+    BitSet s = BitSet.empty();
+    s.set(index: a);
+    s.set(index: b);
+    return give s;
+}
+
+// A system of `trees` broad-phase trees and no table layer: every layer it holds is one a program asks for by sets.
+fn PhysicsSystem setsOnly(uint32 trees) {
+    Layers none = Layers.create(objectLayers: 0, broadPhaseLayers: trees);
+    return makeSystem(settings: PhysicsSettings.defaults(), layers: none);
+}
+
+// A ball dropped onto a floor, each in the layer its sets and tree name, in a system of two trees: where it ends.
+fn float32 dropBySets(const ref BitSet floorGroups, const ref BitSet floorMask, uint32 floorTree, const ref BitSet ballGroups,
+    const ref BitSet ballMask, uint32 ballTree) {
+    PhysicsSystem system = setsOnly(trees: 2);
+    uint32 floorLayer = system.objectLayerFor(groups: floorGroups, mask: floorMask, broadPhaseLayer: floorTree);
+    uint32 ballLayer = system.objectLayerFor(groups: ballGroups, mask: ballMask, broadPhaseLayer: ballTree);
+    return dropIn(system: ref system, floorLayer: floorLayer, ballLayer: ballLayer);
+}
+
+fn void sameLayerCases(ref Run run) {
+    PhysicsSystem system = setsOnly(trees: 2);
+    uint32 none = system.objectLayerCount();
+    run.check(name: "layers by sets: a system made with no table layer holds no object layer", ok: none == 0,
+        why: "it holds ${none}");
+    BitSet g1 = groupSet(a: 1);
+    BitSet m12 = groupPair(a: 1, b: 2);
+    uint32 first = system.objectLayerFor(groups: g1, mask: m12, broadPhaseLayer: 0);
+    uint32 again = system.objectLayerFor(groups: g1, mask: m12, broadPhaseLayer: 0);
+    run.check(name: "layers by sets: the first layer asked for is 0, and the same sets and tree answer it again",
+        ok: first == 0 && again == 0, why: "they are ${first} and ${again}");
+    BitSet wideGroups = BitSet.withCapacity(bits: 1024);
+    wideGroups.set(index: 1);
+    BitSet wideMask = BitSet.withCapacity(bits: 4096);
+    wideMask.set(index: 2);
+    wideMask.set(index: 1);
+    uint32 wide = system.objectLayerFor(groups: wideGroups, mask: wideMask, broadPhaseLayer: 0);
+    run.check(name: "layers by sets: sets holding the same groups in more room answer the same layer", ok: wide == 0,
+        why: "they answer ${wide}");
+    uint32 otherTree = system.objectLayerFor(groups: g1, mask: m12, broadPhaseLayer: 1);
+    BitSet g13 = groupPair(a: 1, b: 3);
+    uint32 otherGroups = system.objectLayerFor(groups: g13, mask: m12, broadPhaseLayer: 0);
+    BitSet m2 = groupSet(a: 2);
+    uint32 otherMask = system.objectLayerFor(groups: g1, mask: m2, broadPhaseLayer: 0);
+    run.check(name: "layers by sets: another tree, other groups or another mask each answer the next new layer",
+        ok: otherTree == 1 && otherGroups == 2 && otherMask == 3, why: "they are ${otherTree}, ${otherGroups} and ${otherMask}");
+    uint32 count = system.objectLayerCount();
+    run.check(name: "layers by sets: the system holds each layer asked for once", ok: count == 4, why: "it holds ${count}");
+    uint32 treeOfFirst = system.broadPhaseLayerOf(objectLayer: first);
+    uint32 treeOfOther = system.broadPhaseLayerOf(objectLayer: otherTree);
+    run.check(name: "layers by sets: each layer is sorted into the tree it was asked for in",
+        ok: treeOfFirst == 0 && treeOfOther == 1, why: "they are in ${treeOfFirst} and ${treeOfOther}");
+    // Layer 0 is in group 1 and meets 1 and 2, so it meets itself. Layer 3 is in group 1 and meets 2 alone: its mask
+    // lacks layer 0's group, so they never meet. Layer 2, in groups 1 and 3 meeting 1 and 2, meets layer 0 both ways.
+    run.check(name: "layers by sets: two layers meet only when each one's groups share one with the other's mask",
+        ok: system.collides(a: first, b: first) && !system.collides(a: first, b: otherMask)
+            && !system.collides(a: otherMask, b: first) && system.collides(a: first, b: otherGroups)
+            && system.collides(a: otherGroups, b: first),
+        why: "the system answers otherwise");
+}
+
+fn void pairRuleCases(ref Run run) {
+    BitSet g0 = groupSet(a: 0);
+    BitSet g1 = groupSet(a: 1);
+    BitSet g2 = groupSet(a: 2);
+    BitSet nothing = BitSet.empty();
+    float32 both = dropBySets(floorGroups: g0, floorMask: g1, floorTree: 0, ballGroups: g1, ballMask: g0, ballTree: 1);
+    run.check(name: "layers by sets: a ball and a floor, each in the other's mask, meet, and the ball rests on it",
+        ok: both > 0.45, why: "it ended at ${both}");
+    float32 floorBlind = dropBySets(floorGroups: g0, floorMask: nothing, floorTree: 0, ballGroups: g1, ballMask: g0, ballTree: 1);
+    run.check(name: "layers by sets: a ball falls through a floor whose mask lacks its groups, though its own holds the floor's",
+        ok: floorBlind < -2.0, why: "it ended at ${floorBlind}");
+    float32 ballBlind = dropBySets(floorGroups: g0, floorMask: g1, floorTree: 0, ballGroups: g1, ballMask: g2, ballTree: 1);
+    run.check(name: "layers by sets: a ball falls through a floor its own mask lacks, though the floor's holds the ball's groups",
+        ok: ballBlind < -2.0, why: "it ended at ${ballBlind}");
+    BitSet g100 = groupSet(a: 100);
+    BitSet g200 = groupSet(a: 200);
+    float32 far = dropBySets(floorGroups: g100, floorMask: g200, floorTree: 0, ballGroups: g200, ballMask: g100, ballTree: 1);
+    run.check(name: "layers by sets: groups 100 and 200 meet as groups 0 and 1 do, no count fixed",
+        ok: far > 0.45, why: "it ended at ${far}");
+    BitSet g300 = groupSet(a: 300);
+    float32 farApart = dropBySets(floorGroups: g100, floorMask: g300, floorTree: 0, ballGroups: g200, ballMask: g100, ballTree: 1);
+    run.check(name: "layers by sets: group 200 falls through a floor meeting group 300 alone",
+        ok: farApart < -2.0, why: "it ended at ${farApart}");
+    float32 sameTree = dropBySets(floorGroups: g0, floorMask: g1, floorTree: 1, ballGroups: g1, ballMask: g0, ballTree: 1);
+    run.check(name: "layers by sets: a floor and a ball in one tree meet as in two", ok: sameTree > 0.45,
+        why: "it ended at ${sameTree}");
+}
+
+// A table of three layers, layer 1 in tree 1: 0 and 1 meet, 1 and 2 meet.
+fn PhysicsSystem tableOfThree() {
+    Layers t = Layers.create(objectLayers: 3, broadPhaseLayers: 2);
+    t.assign(objectLayer: 1, broadPhaseLayer: 1);
+    t.collide(a: 0, b: 1);
+    t.collide(a: 1, b: 2);
+    return makeSystem(settings: PhysicsSettings.defaults(), layers: t);
+}
+
+fn void oneMechanismCases(ref Run run) {
+    PhysicsSystem system = tableOfThree();
+    uint32 count = system.objectLayerCount();
+    run.check(name: "layers by sets: a table's layers are the system's first", ok: count == 3, why: "it holds ${count}");
+    run.check(name: "layers by sets: a table's layers meet as its table says, read back from the system",
+        ok: system.collides(a: 0, b: 1) && system.collides(a: 1, b: 0) && system.collides(a: 2, b: 1)
+            && !system.collides(a: 0, b: 2) && !system.collides(a: 0, b: 0) && !system.collides(a: 1, b: 1),
+        why: "the system answers otherwise");
+    uint32 tree1 = system.broadPhaseLayerOf(objectLayer: 1);
+    uint32 tree2 = system.broadPhaseLayerOf(objectLayer: 2);
+    run.check(name: "layers by sets: a table layer keeps the tree it was assigned", ok: tree1 == 1 && tree2 == 0,
+        why: "they are in ${tree1} and ${tree2}");
+    BitSet g1 = groupSet(a: 1);
+    BitSet m02 = groupPair(a: 0, b: 2);
+    BitSet g0 = groupSet(a: 0);
+    BitSet g2 = groupSet(a: 2);
+    uint32 one = system.objectLayerFor(groups: g1, mask: m02, broadPhaseLayer: 1);
+    uint32 zero = system.objectLayerFor(groups: g0, mask: g1, broadPhaseLayer: 0);
+    uint32 last = system.objectLayerFor(groups: g2, mask: g1, broadPhaseLayer: 0);
+    uint32 still = system.objectLayerCount();
+    run.check(name: "layers by sets: table layer i is group i, its row its mask, in its tree",
+        ok: one == 1 && zero == 0 && last == 2 && still == 3, why: "they are ${one}, ${zero} and ${last}, of ${still}");
+    BitSet g05 = groupPair(a: 0, b: 5);
+    BitSet g5 = groupSet(a: 5);
+    uint32 joins = system.objectLayerFor(groups: g05, mask: g1, broadPhaseLayer: 0);
+    uint32 stranger = system.objectLayerFor(groups: g5, mask: g1, broadPhaseLayer: 0);
+    run.check(name: "layers by sets: a layer by sets meets a table layer by its group number",
+        ok: system.collides(a: joins, b: 1) && !system.collides(a: stranger, b: 1),
+        why: "the system answers otherwise");
+    float32 onTable = dropIn(system: ref system, floorLayer: 1, ballLayer: joins);
+    run.check(name: "layers by sets: a ball in groups 0 and 5 rests on a floor in table layer 1", ok: onTable > 0.45,
+        why: "it ended at ${onTable}");
+}
+
+// Layers added after the system has stepped, past the room its table started with: each meets by the rule, and what met
+// before still does.
+fn void addedLaterCases(ref Run run) {
+    PhysicsSystem system = setsOnly(trees: 2);
+    BitSet g0 = groupSet(a: 0);
+    BitSet g1 = groupSet(a: 1);
+    uint32 floorLayer = system.objectLayerFor(groups: g0, mask: g1, broadPhaseLayer: 0);
+    uint32 early = system.objectLayerFor(groups: g1, mask: g0, broadPhaseLayer: 1);
+    for (int32 i = 0; i < 30; i = i + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
+    uint32 lateLayer = 0;
+    for (isize g = 10; g < 140; g = g + 1) {
+        BitSet groups = groupPair(a: 1, b: g);
+        lateLayer = system.objectLayerFor(groups: groups, mask: g0, broadPhaseLayer: 1);
+    }
+    uint32 count = system.objectLayerCount();
+    run.check(name: "layers by sets: 130 layers added after steps are each the next", ok: count == 132 && lateLayer == 131,
+        why: "the system holds ${count}, the last ${lateLayer}");
+    run.check(name: "layers by sets: two layers that met before 130 more were added still meet, either way",
+        ok: system.collides(a: floorLayer, b: early) && system.collides(a: early, b: floorLayer),
+        why: "the system answers otherwise");
+    run.check(name: "layers by sets: the last layer added meets the first, either way, and never two that do not",
+        ok: system.collides(a: floorLayer, b: lateLayer) && system.collides(a: lateLayer, b: floorLayer)
+            && !system.collides(a: early, b: lateLayer) && !system.collides(a: lateLayer, b: lateLayer),
+        why: "the system answers otherwise");
+    float32 late = dropIn(system: ref system, floorLayer: floorLayer, ballLayer: lateLayer);
+    run.check(name: "layers by sets: a ball in the last layer added, in tree 1, rests on the floor in tree 0",
+        ok: late > 0.45, why: "it ended at ${late}");
+    float32 kept = dropIn(system: ref system, floorLayer: floorLayer, ballLayer: early);
+    run.check(name: "layers by sets: a ball in a layer from before the table grew rests on the floor",
+        ok: kept > 0.45, why: "it ended at ${kept}");
+}
+
+// A body moved to another layer: it meets what that layer meets, in that layer's tree.
+fn void movedCases(ref Run run) {
+    PhysicsSystem system = setsOnly(trees: 2);
+    BitSet g0 = groupSet(a: 0);
+    BitSet g1 = groupSet(a: 1);
+    BitSet g2 = groupSet(a: 2);
+    uint32 floorLayer = system.objectLayerFor(groups: g0, mask: g1, broadPhaseLayer: 0);
+    uint32 meets = system.objectLayerFor(groups: g1, mask: g0, broadPhaseLayer: 1);
+    uint32 skips = system.objectLayerFor(groups: g2, mask: g0, broadPhaseLayer: 1);
+    uint32 meetsInTreeZero = system.objectLayerFor(groups: g1, mask: g0, broadPhaseLayer: 0);
+    Shape floorShape = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 10.0, y: 0.5, z: 10.0)));
+    Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+    BodyId floor = addBody(system: ref system, shape: floorShape, settings: staticAt(position: F32Vec3.of(x: 0.0, y: -0.5, z: 0.0), layer: floorLayer));
+    BodyId falls = addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 0.0, y: 2.0, z: 0.0), layer: meets));
+    BodyId rests = addBody(system: ref system, shape: ball, settings: dynamicAt(position: F32Vec3.of(x: 3.0, y: 2.0, z: 0.0), layer: meets));
+    system.setObjectLayer(body: falls, objectLayer: skips);
+    system.setObjectLayer(body: rests, objectLayer: meetsInTreeZero);
+    uint32 fallsIn = system.objectLayer(body: falls);
+    uint32 restsIn = system.objectLayer(body: rests);
+    run.check(name: "layers by sets: a body moved to another layer reads it back",
+        ok: fallsIn == skips && restsIn == meetsInTreeZero, why: "they read ${fallsIn} and ${restsIn}");
+    for (int32 i = 0; i < 120; i = i + 1) { StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1); }
+    F32Vec3 a = system.position(body: falls);
+    float32 ay = a.y;
+    run.check(name: "layers by sets: a ball moved to a layer the floor does not meet falls through it", ok: ay < -2.0,
+        why: "it ended at ${ay}");
+    F32Vec3 b = system.position(body: rests);
+    float32 by = b.y;
+    run.check(name: "layers by sets: a ball moved to a layer meeting the floor in another tree rests on it", ok: by > 0.45,
+        why: "it ended at ${by}");
+    system.removeBody(body: rests);
+    uint32 gone = system.objectLayer(body: rests);
+    run.check(name: "layers by sets: a body the system no longer holds reads Jolt's invalid layer", ok: gone == 4294967295,
+        why: "it reads ${gone}");
+}
+
+// What a ray straight down from (x, 10, 0) meets, as a body: the body met, or an invalid id.
+fn BodyId downAt(const ref PhysicsSystem system, float32 x, const ref QueryFilter filter) {
+    Optional<RayHit> h = system.castRay(origin: F32Vec3.of(x: x, y: 10.0, z: 0.0), direction: F32Vec3.of(x: 0.0, y: -20.0, z: 0.0),
+        filter: filter);
+    match (h) {
+        case Some(value: hit): { return hit.body; }
+        case None: { return BodyId.invalid(); }
+    };
+}
+
+fn void groupQueryCases(ref Run run) {
+    PhysicsSystem system = setsOnly(trees: 2);
+    BitSet g3 = groupSet(a: 3);
+    BitSet nothing = BitSet.empty();
+    BitSet g7 = groupSet(a: 7);
+    // A: group 3, meeting nothing, in tree 0, at x 0. C: group 3, meeting group 7, in tree 1, at x 5.
+    uint32 aLayer = system.objectLayerFor(groups: g3, mask: nothing, broadPhaseLayer: 0);
+    uint32 cLayer = system.objectLayerFor(groups: g3, mask: g7, broadPhaseLayer: 1);
+    Shape slab = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 1.0, y: 0.5, z: 1.0)));
+    BodyId a = addBody(system: ref system, shape: slab, settings: staticAt(position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), layer: aLayer));
+    BodyId c = addBody(system: ref system, shape: slab, settings: staticAt(position: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0), layer: cLayer));
+
+    QueryFilter by3 = QueryFilter.ofGroups(groups: groupSet(a: 3));
+    BodyId metA = downAt(system: system, x: 0.0, filter: by3);
+    BodyId metC = downAt(system: system, x: 5.0, filter: by3);
+    run.check(name: "queries by groups: a ray meets a body whose groups meet the query's, whatever its mask, in either tree",
+        ok: metA.equals(other: a) && metC.equals(other: c), why: "it met another, or nothing");
+    QueryFilter by4 = QueryFilter.ofGroups(groups: groupSet(a: 4));
+    BodyId missed = downAt(system: system, x: 0.0, filter: by4);
+    run.check(name: "queries by groups: a ray passes a body whose groups do not meet the query's", ok: !missed.isValid(),
+        why: "it met one");
+    QueryFilter by34 = QueryFilter.ofGroups(groups: groupPair(a: 4, b: 3));
+    BodyId either = downAt(system: system, x: 5.0, filter: by34);
+    run.check(name: "queries by groups: a ray over two groups meets a body in one of them", ok: either.equals(other: c),
+        why: "it met another, or nothing");
+    QueryFilter byNone = QueryFilter.ofGroups(groups: BitSet.empty());
+    BodyId none = downAt(system: system, x: 0.0, filter: byNone);
+    run.check(name: "queries by groups: a ray over no group meets nothing", ok: !none.isValid(), why: "it met one");
+
+    BitSet m3 = groupSet(a: 3);
+    uint32 askingLayer = system.objectLayerFor(groups: g7, mask: m3, broadPhaseLayer: 0);
+    QueryFilter asAsking = QueryFilter.asLayer(objectLayer: askingLayer);
+    BodyId atA = downAt(system: system, x: 0.0, filter: asAsking);
+    BodyId atC = downAt(system: system, x: 5.0, filter: asAsking);
+    run.check(name: "queries by groups: a ray as a layer by sets meets only a body that meets it both ways",
+        ok: !atA.isValid() && atC.equals(other: c), why: "it met otherwise");
+}
+
+// Two groups whose layers interleave, 5's being 0 and 3 and 6's 1 and 2: a query over both meets a body on each, so its
+// layers reach the seam ascending, never one group's after the other's.
+fn void interleavedGroupCases(ref Run run) {
+    PhysicsSystem system = setsOnly(trees: 1);
+    BitSet g5 = groupSet(a: 5);
+    BitSet g6 = groupSet(a: 6);
+    BitSet nothing = BitSet.empty();
+    uint32 l0 = system.objectLayerFor(groups: g5, mask: nothing, broadPhaseLayer: 0);
+    uint32 l1 = system.objectLayerFor(groups: g6, mask: nothing, broadPhaseLayer: 0);
+    uint32 l2 = system.objectLayerFor(groups: g6, mask: g5, broadPhaseLayer: 0);
+    uint32 l3 = system.objectLayerFor(groups: g5, mask: g6, broadPhaseLayer: 0);
+    Shape slab = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 1.0, y: 0.5, z: 1.0)));
+    BodyId b0 = addBody(system: ref system, shape: slab, settings: staticAt(position: F32Vec3.of(x: 0.0, y: 0.0, z: 0.0), layer: l0));
+    BodyId b1 = addBody(system: ref system, shape: slab, settings: staticAt(position: F32Vec3.of(x: 5.0, y: 0.0, z: 0.0), layer: l1));
+    BodyId b2 = addBody(system: ref system, shape: slab, settings: staticAt(position: F32Vec3.of(x: 10.0, y: 0.0, z: 0.0), layer: l2));
+    BodyId b3 = addBody(system: ref system, shape: slab, settings: staticAt(position: F32Vec3.of(x: 15.0, y: 0.0, z: 0.0), layer: l3));
+    QueryFilter both = QueryFilter.ofGroups(groups: groupPair(a: 6, b: 5));
+    BodyId at0 = downAt(system: system, x: 0.0, filter: both);
+    BodyId at1 = downAt(system: system, x: 5.0, filter: both);
+    BodyId at2 = downAt(system: system, x: 10.0, filter: both);
+    BodyId at3 = downAt(system: system, x: 15.0, filter: both);
+    run.check(name: "queries by groups: a ray over two groups whose layers interleave meets a body on each of them",
+        ok: at0.equals(other: b0) && at1.equals(other: b1) && at2.equals(other: b2) && at3.equals(other: b3),
+        why: "it passed one");
+}
+
+fn void layerCases(ref Run run) {
+    tableCases(run: ref run);
+    sameLayerCases(run: ref run);
+    pairRuleCases(run: ref run);
+    oneMechanismCases(run: ref run);
+    addedLaterCases(run: ref run);
+    movedCases(run: ref run);
+    groupQueryCases(run: ref run);
+    interleavedGroupCases(run: ref run);
 }

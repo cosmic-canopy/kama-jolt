@@ -23,13 +23,12 @@ what a level of records and glTF needs, then the rest as programs need it.
 ## NOW: kyoten's player
 
 Built: Jolt and joltc vendored and built by kama on every target, a system, box, sphere and capsule shapes, bodies,
-Jolt's `CharacterVirtual`, a ray and a swept shape, a step, and the determinism hash held on every leg
-([SPEC.md](SPEC.md)).
+a moving body's controls, object layers by group and mask, Jolt's `CharacterVirtual`, a ray and a swept shape, a step,
+and the determinism hash held on every leg ([SPEC.md](SPEC.md)).
 
 | id | item | why |
 |---|---|---|
 | JOLT-3 | **The level's shapes**: cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
-| JOLT-13 | *Claimed: Windows box, 2026-12-14.* **A moving body's controls**: a kinematic body moved to a target over a step, a body's velocity set, forces and impulses, mass from its shapes' density, and object layers by group and mask | [detail](ROADMAP_DETAIL.md#moving-bodies) |
 | JOLT-14 | **A motion changed while the program runs**: Jolt's `SetMotionType`, on a body made able to | [detail](ROADMAP_DETAIL.md#motion-changed) |
 
 ## LATER: as programs need them

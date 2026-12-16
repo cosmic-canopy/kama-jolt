@@ -67,6 +67,22 @@ one, the contacts refreshed in place of the ground's velocity read, first surviv
 taken from under the walker still its ground. Left in the row: object layers by group and mask, opened
 with its question to the owner.
 
+**JOLT-13 is built (2026-12-16, the Windows box, on kyoten's pin 0.9.1165): object layers by group and mask** (§ Decided,
+7 and 8; [SPEC.md](SPEC.md) § Layers), with no fixed count of groups, each layer naming its tree, a body or a character
+moved to another layer, and queries by groups. Every system's layers now live in the seam's own table, which Jolt
+reads in place of joltc's, `Layers`' table layer i the system's layer i in group i; the determinism scene's
+`SCENE_HASH` held unchanged on it. 36 new cases, red first through kama check's refusal of each missing call, every
+value worked by hand: the same sets and tree the same layer, sets of other room the same; the pair rule both ways, each
+direction alone falling through; groups 100 and 200 as 0 and 1; the table one form of it; 130 layers added after steps,
+past the matrix's first rows, the earlier pairs kept; a body moved to a layer that does not meet the floor falling
+through it, one moved to another tree resting on it; a character moved off its floor's layer falling; and rays by
+groups. Four new misuses, and `layers-none` gone with the panic it held. With them a fix, its own commit: broad-phase
+trees are 1 to 254, Jolt's own bound, where 256 ended a program before its first step returned. Measured natively at
+`--release` on one thread, on question 29's scene (20,000 static boxes, 3,000 crates, 180 steps, 20,000 rays), each
+run twice, alternated: the seam's table steps and casts as joltc's did, within a run's noise, one tree 352 and 363 ms
+against 364 and 328 ms, Jolt's two 324 and 341 ms against 325 and 328 ms, and 20,000 rays 12.4 to 12.8 ms on both. The
+gate green natively in debug on Windows: 246 cases, the 22 misuses each ended by its panic; CI runs the rest.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,
@@ -272,6 +288,35 @@ Each is the conventional path or the only one that builds, reported to the owner
   multiply-adds off and musl's maths in place of the platform's (kama's `docs/targets.md`), so declared here it would
   cost every program on the package, one that never needs the same bits included. Found by CI on 2026-12-14
   (JOLT-13), when the scene's own sines and a fused multiply-add moved its hash natively on Linux and macOS.
+- **The seam keeps every system's object layers in one table of its own** (§ Decided, 7 and 8), which Jolt reads
+  through three objects of the seam's, its `BroadPhaseLayerInterface`, `ObjectLayerPairFilter` and
+  `ObjectVsBroadPhaseLayerFilter`, handed to joltc's `JPH_PhysicsSystem_Create` in place of joltc's tables. joltc
+  deletes them with the system (`JPH_PhysicsSystem_Destroy`), through Jolt's virtual destructors, and each holds the
+  table, so it outlives whichever of them and the system's own handle goes last. A pair is one bit of the matrix's lower
+  half, row b at b(b + 1)/2, as Jolt's `ObjectLayerPairFilterTable` keeps it, so a new layer's row goes after the rest
+  and no bit moves as it grows; each layer keeps the trees it meets, 256 bits, as Jolt's
+  `ObjectVsBroadPhaseLayerFilterTable` computes them. Layers are only added, between steps, so a step's threads only
+  read it. joltc's tables, sized once, could not grow.
+- **`Layers` is the same mechanism:** table layer i is registered as `objectLayerFor({i}, its row, its tree)`, in
+  order, so every id a program used before is unchanged, and the scene's hash held.
+- **The same groups, mask and tree always answer the same layer,** through a `Map` keyed by the three, kama's `BitSet`
+  equal and hashed by its bits whatever its room (KR-537, kama 0.9.1162; kyoten's KY-86, closed), so § Decided, 7's
+  stopgap was never needed. A new layer meets each layer whose groups share one with its mask and whose mask shares one
+  with its groups, Jolt's mask rule both ways.
+- **A layer is kept for the system's life, never freed or renumbered,** as Godot's Jolt module keeps its own
+  (`modules/jolt_physics/spaces/jolt_layers.cpp`): it gives each distinct collision layer and mask a Jolt object layer
+  of its own, by a hash map, and never frees one. Godot caps them at 8,192 by its 13 bits; this package caps none, the
+  table growing with the square of the layers in use. Godot's pair rule meets in either direction, where Jolt's mask
+  filter and this package meet in both.
+- **`Layers.create` takes no object layer,** for a system whose layers are all by sets.
+- **A body moves to another layer by Jolt's `SetObjectLayer`,** which sorts it into the new layer's tree
+  (`NotifyBodiesLayerChanged`). A character's layer is the binding's own, handed to Jolt at each update, so
+  `setCharacterObjectLayer` changes it there; its inner body is a body, and `setObjectLayer` moves it.
+- **A query by groups is found at the call:** the system lists the layers whose groups share one with the query's, then
+  uses the seam's filters over a set, since Jolt has no query filter for a group mask. It lists them from a list it
+keeps for each group, marked in a set of layers and read back ascending, as the seam's filter searches them: a first
+build that tested every layer at each query took 20,000 rays over one group 25.8 ms at 1,000 layers and 214 ms at
+8,192, against 8.6 ms over a set, where the lists take 9.9 and 10.7 ms.
 - **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
   `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
   and the object-layer pair filter decides every pair, so the steps and the hash are the same. For queries, likewise:

@@ -24,22 +24,6 @@ box under 10 cm on any side, such as a level's thin wall (found by kyoten's phys
 nor a height field; whether a level's moving props are convex hulls made from their meshes or compounds of boxes is the
 level's question, measured on A2's level.
 
-<a id="moving-bodies"></a>
-## JOLT-13: a moving body's controls
-
-**Drives it:** kyoten's moving bodies, its KYR-82 (kyoten's `docs/design/physics.md` § Decided, 2026-12-13, questions 17 to 20): a door or a hand a game moves, a crate a shot knocks over, an enemy's hit boxes.
-
-**Builds:** what Jolt's `BodyInterface` and `BodyCreationSettings` offer for a body that moves, each refusal checked first and answered as a `PhysicsError`:
-- a kinematic body moved to a target position and rotation over a step, `MoveKinematic`, so it pushes what is in its way rather than passing through;
-- a body's linear and angular velocity set, and forces, torques and impulses added, at its centre or at a point;
-- a shape's density, Jolt's default 1,000 kg/m³, from which a body's mass and inertia are computed, and a mass given with its inertia computed (`CalculateInertia`);
-- a character's ground velocity read anew (`UpdateGroundVelocity`), for ground the program moves;
-- object layers by group and mask (`ObjectLayerPairFilterMask`) beside the table `Layers` holds today, so a body may be in several layers and name those it meets.
-
-**Decided** (AGENTS.jolt.md § Decided, 7; kyoten's question 27, 2026-12-14): no fixed count. Jolt's `ObjectLayerPairFilterMask` holds 16 groups in a 32-bit layer, so each distinct pair of sets a program uses is one of Jolt's object layers, tested by one bit of a table of the seam's own, as Jolt's `ObjectLayerPairFilterTable` tests one.
-
-**Decided** (AGENTS.jolt.md § Decided, 8; kyoten's question 29, 2026-12-15): the tree count set when a system is made, and a tree named with each pair of sets, so two that collide alike may sort into different trees.
-
 <a id="motion-changed"></a>
 ## JOLT-14: a motion changed while the program runs
 

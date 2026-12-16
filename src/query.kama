@@ -4,10 +4,18 @@
 // (AGENTS.jolt.md § Decided). AS A LAYER, it meets what that layer collides with by the system's `Layers`, as a body of
 // that layer would: Jolt's default query filters, and Unreal's trace channels. OVER A SET of layers, it meets the bodies
 // of exactly those layers, whatever the table says of them: Unity's and Godot's layer masks, so a bullet's ray may meet
-// glass that nothing collides with. Either way it passes every body it was told to ignore, such as a character's own
-// inner body.
+// glass that nothing collides with. BY GROUPS, it meets the bodies whose layer's groups share one with the query's,
+// whatever their mask: the same set form for layers a system made by groups and mask (AGENTS.jolt.md § Decided, 7).
+// Either way it passes every body it was told to ignore, such as a character's own inner body.
 
-import { std::collections::DynamicArray, std::math::F32Vec3, BodyId, PhysicsSystem, jolt::native::jolt_seam_filter };
+import {
+    std::collections::DynamicArray,
+    std::collections::BitSet,
+    std::math::F32Vec3,
+    BodyId,
+    PhysicsSystem,
+    jolt::native::jolt_seam_filter,
+};
 
 export { LayerSet, QueryFilter, RayHit, ShapeHit };
 
@@ -35,19 +43,23 @@ type resource LayerSet {
 
 type resource QueryFilter {
     bool byTable;
+    bool byGroups;
     uint32 layer;                   // when by the table
     LayerSet set;                   // when over a set
+    BitSet groups;                  // when by groups
     DynamicArray<uint32> ignored;   // bodies, raw
 
-    friend PhysicsSystem::castRay[native];
-    friend PhysicsSystem::castShape[native];
+    friend PhysicsSystem::castRay[native, isByGroups, groupsMet];
+    friend PhysicsSystem::castShape[native, isByGroups, groupsMet];
 
     // Meets what a body of `objectLayer` collides with, by the system's `Layers`.
     public ctor asLayer(uint32 objectLayer)
     {
         this.byTable = true;
+        this.byGroups = false;
         this.layer = objectLayer;
         this.set = LayerSet.empty();
+        this.groups = BitSet.empty();
         this.ignored = DynamicArray.empty();
     }
 
@@ -55,17 +67,34 @@ type resource QueryFilter {
     public ctor ofLayers(LayerSet layers)
     {
         this.byTable = false;
+        this.byGroups = false;
         this.layer = 0;
         this.set = give layers;
+        this.groups = BitSet.empty();
+        this.ignored = DynamicArray.empty();
+    }
+
+    // Meets the bodies whose object layer's groups share one with `groups`, whatever its mask. Empty, it meets nothing.
+    public ctor ofGroups(BitSet groups)
+    {
+        this.byTable = false;
+        this.byGroups = true;
+        this.layer = 0;
+        this.set = LayerSet.empty();
+        this.groups = give groups;
         this.ignored = DynamicArray.empty();
     }
 
     // Never meets `body`, whatever its layer.
     public fn void ignore(BodyId body) { this.ignored.add(item: body.raw()); }
 
-    // The seam's view of this filter, borrowing its arrays for one call. A layer the system lacks is a program's mistake,
-    // as an index out of range is: Jolt's tables would read past their end.
-    unsafe const fn jolt_seam_filter native(uint32 layerCount)
+    const fn bool isByGroups() { return this.byGroups; }
+    const fn const ref BitSet groupsMet() { return this.groups; }
+
+    // The seam's view of this filter, borrowing its arrays for one call; by groups, the layers `byGroups` holds, which
+    // the system found in them. A layer the system lacks is a program's mistake, as an index out of range is: Jolt's
+    // tables would read past their end.
+    unsafe const fn jolt_seam_filter native(uint32 layerCount, const ref DynamicArray<uint32> byGroups)
     {
         isize n = this.set.layers.length();
         if (this.byTable && this.layer >= layerCount) {
@@ -79,6 +108,10 @@ type resource QueryFilter {
         f.layer = this.layer;
         f.layers = this.set.layers.dataPtr();
         f.layerCount = cast<uint32>(n);
+        if (this.byGroups) {
+            f.layers = byGroups.dataPtr();
+            f.layerCount = cast<uint32>(byGroups.length());
+        }
         f.ignored = this.ignored.dataPtr();
         f.ignoredCount = cast<uint32>(this.ignored.length());
         return f;
