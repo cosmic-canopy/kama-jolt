@@ -108,6 +108,38 @@ fn float32 dropBySets(const ref BitSet floorGroups, const ref BitSet floorMask, 
     return dropIn(system: ref system, floorLayer: floorLayer, ballLayer: ballLayer);
 }
 
+// The same, the ball's layer asked for before the floor's, so the earlier layer must learn the later one's tree.
+fn float32 dropBallFirst(const ref BitSet floorGroups, const ref BitSet floorMask, uint32 floorTree, const ref BitSet ballGroups,
+    const ref BitSet ballMask, uint32 ballTree) {
+    PhysicsSystem system = setsOnly(trees: 2);
+    uint32 ballLayer = system.objectLayerFor(groups: ballGroups, mask: ballMask, broadPhaseLayer: ballTree);
+    uint32 floorLayer = system.objectLayerFor(groups: floorGroups, mask: floorMask, broadPhaseLayer: floorTree);
+    return dropIn(system: ref system, floorLayer: floorLayer, ballLayer: ballLayer);
+}
+
+// Forty layers, layer i in group i meeting each group j where i + j is a multiple of 3: every pair read back either way
+// as that rule says, so no pair's bit lands on another's as the table grows.
+fn void matrixCases(ref Run run) {
+    PhysicsSystem system = setsOnly(trees: 1);
+    for (isize i = 0; i < 40; i = i + 1) {
+        BitSet groups = groupSet(a: i);
+        BitSet mask = BitSet.empty();
+        for (isize j = 0; j < 40; j = j + 1) {
+            if ((i + j) % 3 == 0) { mask.set(index: j); }
+        }
+        uint32 layer = system.objectLayerFor(groups: groups, mask: mask, broadPhaseLayer: 0);
+    }
+    isize wrong = 0;
+    for (uint32 a = 0; a < 40; a = a + 1) {
+        for (uint32 b = 0; b < 40; b = b + 1) {
+            bool want = (a + b) % 3 == 0;
+            if (system.collides(a: a, b: b) != want) { wrong = wrong + 1; }
+        }
+    }
+    run.check(name: "layers by sets: forty layers' every pair reads back by the rule, either way", ok: wrong == 0,
+        why: "${wrong} pairs read otherwise");
+}
+
 fn void sameLayerCases(ref Run run) {
     PhysicsSystem system = setsOnly(trees: 2);
     uint32 none = system.objectLayerCount();
@@ -175,6 +207,9 @@ fn void pairRuleCases(ref Run run) {
     float32 sameTree = dropBySets(floorGroups: g0, floorMask: g1, floorTree: 1, ballGroups: g1, ballMask: g0, ballTree: 1);
     run.check(name: "layers by sets: a floor and a ball in one tree meet as in two", ok: sameTree > 0.45,
         why: "it ended at ${sameTree}");
+    float32 ballFirst = dropBallFirst(floorGroups: g0, floorMask: g1, floorTree: 0, ballGroups: g1, ballMask: g0, ballTree: 1);
+    run.check(name: "layers by sets: a ball whose layer was asked for before the floor's, in another tree, rests on it",
+        ok: ballFirst > 0.45, why: "it ended at ${ballFirst}");
 }
 
 // A table of three layers, layer 1 in tree 1: 0 and 1 meet, 1 and 2 meet.
@@ -365,6 +400,7 @@ fn void interleavedGroupCases(ref Run run) {
 fn void layerCases(ref Run run) {
     tableCases(run: ref run);
     sameLayerCases(run: ref run);
+    matrixCases(run: ref run);
     pairRuleCases(run: ref run);
     oneMechanismCases(run: ref run);
     addedLaterCases(run: ref run);

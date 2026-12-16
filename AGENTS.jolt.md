@@ -81,7 +81,12 @@ trees are 1 to 254, Jolt's own bound, where 256 ended a program before its first
 `--release` on one thread, on question 29's scene (20,000 static boxes, 3,000 crates, 180 steps, 20,000 rays), each
 run twice, alternated: the seam's table steps and casts as joltc's did, within a run's noise, one tree 352 and 363 ms
 against 364 and 328 ms, Jolt's two 324 and 341 ms against 325 and 328 ms, and 20,000 rays 12.4 to 12.8 ms on both. The
-gate green natively in debug on Windows: 246 cases, the 22 misuses each ended by its panic; CI runs the rest.
+gate green natively in debug on Windows: 246 cases, the 22 misuses each ended by its panic; CI runs the rest. Its 45
+mutations, on a worktree of `e6cccb1` after the push, the seam's C++ among them, are each caught but one shown
+equivalent (below). Two first survived and sharpened the cases, 248 since: the pair matrix's rows a fixed 8 bits wide,
+which no case read over more than a few layers, now caught by forty layers' every pair read back both ways; and an
+earlier layer never learning a later one's tree, now caught by a ball whose layer was asked for before its floor's,
+in another tree.
 
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
@@ -326,7 +331,8 @@ build that tested every layer at each query took 20,000 rays over one group 25.8
   character's back-face mode and enhanced internal edge removal, and its hit reduction's angle, matter only against a
   triangle mesh or a height field, which the package cannot make yet: Jolt reduces a character's hits only past
   `maxNumHits` on one body. And the order in which a dropped system frees its crowd and itself: the crowd holds its
-  characters' pointers alone and frees only its list.
+  characters' pointers alone and frees only its list. For object layers: every layer meeting every tree, which walks
+  trees a layer's bodies cannot meet, the pair filter refusing each pair found there, so only the cost changes.
 - **A mutation no case can see, and not equivalent:** a refused character left unfreed, a leak. The tests hold no
   count of Jolt's allocations.
 
