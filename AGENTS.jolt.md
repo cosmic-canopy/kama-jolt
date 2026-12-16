@@ -88,6 +88,15 @@ which no case read over more than a few layers, now caught by forty layers' ever
 earlier layer never learning a later one's tree, now caught by a ball whose layer was asked for before its floor's,
 in another tree.
 
+**0.1.1 is ready to publish, at the owner's word (2026-12-16, kyoten's eighty-fifth session), and waits for a kama
+release at its floor** (JOLT-16): the moving bodies and the object layers, from `main`, published from the Mac as 0.1.0
+was. Its floor is 0.9.1165, kyoten's pin, and the first kama it builds on is 0.9.1162, whose `BitSet` keys the layers'
+map (KR-537). The newest kama release is 0.9.1126. The registry's index does not carry a package's floor yet, so a
+`^0.1.0` resolved on a released compiler would pick 0.1.1 and be refused at install (kama's `docs/packages.md`, *What
+compiler a package needs*): 0.1.1 is published with the first kama release at 0.9.1165 or later, as 0.1.0 was with
+0.9.1118, the changelog's section dated then. CI was green on Linux, Windows and macOS on `6ca3ed9`, and on Windows the
+tests passed natively in debug, 248 cases, and on wasm in debug, 247, the 22 misuses each ended by its panic.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,

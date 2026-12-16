@@ -4,12 +4,13 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its reasons are
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-12-14, kama 0.9.1152): a physics system, its layers and its job system; box, sphere and
-capsule shapes and their density; static, kinematic and dynamic bodies, a mass given or computed, and each moved by a
-kinematic move, a teleport, a velocity set or a push; Jolt's `CharacterVirtual`; a ray and a swept shape; a step and
-its report. 210 cases hold it natively (debug and release) and 209 on wasm under node (debug and release). A fixed
-scene's hash is equal on every leg, and each of its 18 panics runs on its own on every leg. Published as 0.1.0
-(2026-12-10); 0.1.1, the moving bodies, is not yet published.
+**Where it stands** (2026-12-16, kama 0.9.1165): a physics system, its layers, by a table or by sets of groups with
+no fixed count, and its job system; box, sphere and capsule shapes and their density; static, kinematic and dynamic
+bodies, a mass given or computed, and each moved by a kinematic move, a teleport, a velocity set or a push, or moved to
+another layer; Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 248
+cases hold it natively (debug and release) and 247 on wasm under node (debug and release). A fixed scene's hash is
+equal on every leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10); 0.1.1,
+the moving bodies and the object layers, is not yet published.
 
 ## Using it
 

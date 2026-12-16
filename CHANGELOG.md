@@ -45,6 +45,14 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`BroadPhaseQuadTree::Init`), and a system made with 256 ended its program with Jolt's "QuadTree: Out of nodes!"
   before its first step returned, Jolt's loops over a tree's byte never ending.
 
+### Notes
+
+- Needs kama 0.9.1165 or later, kyoten's pin: the layers' map is keyed by a `BitSet`, which kama first allows in
+  0.9.1162 (KR-537).
+- The tests: 248 cases natively and 247 on wasm, the determinism scene's hash held on every leg and at three thread
+  counts, and each of the package's 22 panics run on its own on every leg. CI was green on Linux x86-64, Windows x86-64
+  and macOS arm64 on the 0.9.1165 pin (`6ca3ed9`).
+
 ## [0.1.0] — 2026-12-10
 
 The first version.

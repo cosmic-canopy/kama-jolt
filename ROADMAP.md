@@ -10,7 +10,7 @@ What the package is, as each piece lands, is its `SPEC.md`, and the history is t
 > **`JOLT-<n>` is a permanent id, not a position.** It is assigned once, from the counter below, which the same edit
 > bumps; it is never reused or renumbered, and a shipped row's id retires with it.
 
-**Next id: JOLT-16**
+**Next id: JOLT-17**
 
 **Several machines work this list,** as kama's and kyoten's (the owner, 2026-12-08: "claiming tasks before
 pushing. We have been doing that on kama"). A row one of them is building starts with *Claimed: <machine>,
@@ -28,6 +28,7 @@ and the determinism hash held on every leg ([SPEC.md](SPEC.md)).
 
 | id | item | why |
 |---|---|---|
+| JOLT-16 | **0.1.1 published**, the moving bodies and the object layers, with the first kama release at its floor, 0.9.1165 (the owner, 2026-12-16) | [where it stands](AGENTS.jolt.md#where-things-stand) |
 | JOLT-3 | **The level's shapes**: cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
 | JOLT-14 | **A motion changed while the program runs**: Jolt's `SetMotionType`, on a body made able to | [detail](ROADMAP_DETAIL.md#motion-changed) |
 
