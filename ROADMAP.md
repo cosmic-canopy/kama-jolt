@@ -10,7 +10,7 @@ What the package is, as each piece lands, is its `SPEC.md`, and the history is t
 > **`JOLT-<n>` is a permanent id, not a position.** It is assigned once, from the counter below, which the same edit
 > bumps; it is never reused or renumbered, and a shipped row's id retires with it.
 
-**Next id: JOLT-15**
+**Next id: JOLT-16**
 
 **Several machines work this list,** as kama's and kyoten's (the owner, 2026-12-08: "claiming tasks before
 pushing. We have been doing that on kama"). A row one of them is building starts with *Claimed: <machine>,
@@ -41,6 +41,7 @@ Jolt's `CharacterVirtual`, a ray and a swept shape, a step, and the determinism 
 | JOLT-6 | **A program's own job system** through joltc's callbacks, in place of Jolt's thread pool | [decided, 4](AGENTS.jolt.md#decided) |
 | JOLT-7 | **Threads on the web**, with a threaded web build | [decided, 4](AGENTS.jolt.md#decided) |
 | JOLT-12 | **Every hit, and overlaps**: all a ray or a swept shape meets, sorted by fraction then body, and the bodies a point or a shape is in | [settled](AGENTS.jolt.md#settled-while-building-under-the-decisions-above) |
+| JOLT-15 | **Bodies added and removed in batches**: Jolt's batch add, prepared off the step's thread and cancellable, and its batch remove, for an area streamed in and out | [detail](ROADMAP_DETAIL.md#batches) |
 | JOLT-11 | **Characters meeting in a crowd** through a hierarchical checker, in place of Jolt's brute-force simple one, whose cost grows with the square of their number | [settled](AGENTS.jolt.md#settled-while-building-under-the-decisions-above) |
 
 ## ALONGSIDE

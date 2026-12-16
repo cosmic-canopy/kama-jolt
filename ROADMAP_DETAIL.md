@@ -38,6 +38,8 @@ level's question, measured on A2's level.
 
 **Decided** (AGENTS.jolt.md § Decided, 7; kyoten's question 27, 2026-12-14): no fixed count. Jolt's `ObjectLayerPairFilterMask` holds 16 groups in a 32-bit layer, so each distinct pair of sets a program uses is one of Jolt's object layers, tested by one bit of a table of the seam's own, as Jolt's `ObjectLayerPairFilterTable` tests one.
 
+**Decided** (AGENTS.jolt.md § Decided, 8; kyoten's question 29, 2026-12-15): the tree count set when a system is made, and a tree named with each pair of sets, so two that collide alike may sort into different trees.
+
 <a id="motion-changed"></a>
 ## JOLT-14: a motion changed while the program runs
 
@@ -46,3 +48,10 @@ level's question, measured on A2's level.
 **Builds:** Jolt's `SetMotionType`, which needs the body made able to (`BodyCreationSettings::mAllowDynamicOrKinematic`), each refusal checked first: a body made static and not able to, and a body that moves made static, which Jolt allows, its velocities dropped.
 
 **Open, asked when it comes up:** whether a body is made able to change by the program's choice or always, measured: Jolt gives a static body made able to its motion properties, which costs memory per body.
+
+<a id="batches"></a>
+## JOLT-15: bodies added and removed in batches
+
+**Drives it:** kyoten's zones streaming in and out (its KYR-61; `docs/design/physics.md` § Decided, 2026-12-15, question 29): an area's bodies enter and leave the simulation together.
+
+**Builds:** Jolt's `BodyInterface::AddBodiesPrepare`, which "can be done on a background thread without influencing the PhysicsSystem", `AddBodiesFinalize`, which "atomically adds all bodies", `AddBodiesAbort`, "useful when streaming in level sections and the player decides to go the other way", and `RemoveBodies`, each refusal checked first. joltc offers none of them, so they go in the seam, offered upstream (JOLT-9). Jolt's own advice: "Always use the batch adding functions when possible!", since "Adding many bodies, one at a time, results in a really inefficient broadphase" (`Docs/Architecture.md`). Measured against bodies added one at a time when built.

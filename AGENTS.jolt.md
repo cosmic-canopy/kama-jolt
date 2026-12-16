@@ -170,6 +170,22 @@ on the new compiler, that moves the pin and raises every manifest's `"kama"` min
      and hashing (kyoten's KAMA_GAPS.md, KY-86). The binding works around both when a pair of sets is first used, a
      copy per shared-bit test and `isSubsetOf` both ways for equality: a stopgap, named, until kama gives both.
 
+8. **Decided on 2026-12-15: each object layer names its broad-phase tree** (kyoten's owner, its
+   `docs/design/physics.md` § Decided, 2026-12-15, question 29, (A): "kama jolt should basically be a wrapper around
+   jolt and give the more customized control for those things that want to use it ( like an engine such as kyoten )
+   and kyoten would choose the optimal choice from the data given").
+   - **What it is:** a system is made with how many broad-phase trees it has, since Jolt makes them once, and each
+     distinct pair of sets and tree a program asks for is one of Jolt's object layers, so two that collide alike may
+     sort into different trees. The binding gives a tree no meaning; the program does.
+   - **Why:** Jolt sorts a body into a tree by its object layer alone (`GetBroadPhaseLayer`), so a wall that never
+     moves and a door that does, with the same sets, would otherwise share one. Jolt asks the program, advising "at
+     least 2" and "only a few" (`Docs/Architecture.md`); Godot's Jolt module answers from a body's mode, with five.
+   - **The table form is the same mechanism:** `Layers.assign` names a table layer's tree, as it does today.
+   - **What a tree costs,** measured on this package at `5047227` (kyoten's physics.md has the table): each tree a ray
+     must walk, about 80 ns; one a query or a body's layer never meets, only Jolt's check before it skips it.
+   - **Rejected:** trees by group, Jolt's `BroadPhaseLayerInterfaceMask`, which ties a tree to collision groups; and
+     the binding choosing by motion, which holds every program to two trees.
+
 ## Settled while building, under the decisions above
 
 Each is the conventional path or the only one that builds, reported to the owner with the session's record.
