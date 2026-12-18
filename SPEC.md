@@ -4,13 +4,14 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its reasons are
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-12-16, kama 0.9.1165): a physics system, its layers, by a table or by sets of groups with
-no fixed count, and its job system; box, sphere and capsule shapes and their density; static, kinematic and dynamic
-bodies, a mass given or computed, and each moved by a kinematic move, a teleport, a velocity set or a push, or moved to
-another layer; Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 248
-cases hold it natively (debug and release) and 247 on wasm under node (debug and release). A fixed scene's hash is
-equal on every leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10); 0.1.1,
-the moving bodies and the object layers, is not yet published.
+**Where it stands** (2026-12-18, kama 0.9.1165): a physics system, its layers, by a table or by sets of groups with
+no fixed count, and its job system; box, sphere and capsule shapes and their density, static and mutable compounds of
+them, a shape moved and turned, and the empty shape; static, kinematic and dynamic bodies, a mass given or computed,
+each moved by a kinematic move, a teleport, a velocity set or a push, moved to another layer, or given another shape;
+Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 279 cases hold it
+natively (debug and release) and 278 on wasm under node (debug and release). A fixed scene's hash is equal on every
+leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10); 0.1.1, the moving
+bodies, the object layers and the compounds, is not yet published.
 
 ## Using it
 
@@ -109,10 +110,27 @@ a shape may be dropped once they are made, and one shape may serve any number.
 
 A capsule stands about its centre along Y, its whole height 2 × (`halfHeightOfCylinder` + `radius`).
 
-**Density.** Each shape is convex, so it has a density, from which a body that moves takes its mass and inertia when
-it is made: Jolt's 1,000 kg/m³ until set. `fn Result<Unit, PhysicsError> setDensity(float32 density)` sets it, in
-kg/m³, and refuses one not above 0, or not finite, as `ShapeFailed`, the shape's own kept; `density()` reads it back. A
-body keeps what it was made with, so a density set later changes only the bodies made after.
+**Shapes of parts,** each under Jolt's name. Each holds its own reference to each part, so a part may be dropped once
+held.
+
+| | |
+|---|---|
+| `ctor Result<Shape, PhysicsError> staticCompound(StaticCompoundShapeSettings settings)` | Jolt's `StaticCompoundShape`, made whole, the faster to query. Refuses a compound of no part as `ShapeFailed`, as Jolt does. Of one part Jolt makes no compound: the part itself, at the origin unturned, else that part moved and turned |
+| `ctor Result<Shape, PhysicsError> mutableCompound(MutableCompoundShapeSettings settings)` | Jolt's `MutableCompoundShape`, slower to query. It may hold no part, and has no mass then |
+| `ctor rotatedTranslated(F32Vec3 position, F32Quat rotation, const ref Shape shape)` | Jolt's `RotatedTranslatedShape`: `shape` moved by `position` and turned by `rotation`, a unit quaternion |
+| `ctor empty(F32Vec3 centerOfMass)` | Jolt's `EmptyShape`: no volume, met by no query and colliding with nothing, a placeholder for a body made before its shape is known. A body that moves of one weighs 1 kg, its inertia the identity about `centerOfMass`; its bounds have no extent, so it sleeps at 0.5 s even spinning, as Jolt gauges sleep |
+
+`StaticCompoundShapeSettings.make()` and `MutableCompoundShapeSettings.make()` hold a compound's parts:
+`addShape(position, rotation, shape)` places one at `position`, turned by `rotation`, a unit quaternion, within the
+compound. The settings are given up to the shape made from them, `Shape.staticCompound(settings: give parts)`, since
+Jolt answers a settings object's first result again. Compounds nest, each level taking one of Jolt's 32 bits of sub
+shape id, and one nested deeper is refused as `ShapeFailed`.
+
+**Density.** A convex shape, a box, a sphere or a capsule, has a density, from which a body that moves takes its mass
+and inertia when it is made: Jolt's 1,000 kg/m³ until set. `fn Result<Unit, PhysicsError> setDensity(float32 density)`
+sets it, in kg/m³, and refuses one not above 0, or not finite, or a shape not convex, as `ShapeFailed`, the shape's
+own kept; `density()` reads it back, `None` for a shape not convex. A shape of parts weighs by each part's own. A body
+keeps what it was made with, so a density set later changes only the bodies made after.
 
 ## Bodies
 
@@ -124,7 +142,8 @@ body keeps what it was made with, so a density set later changes only the bodies
 - **Mass.** With no `mass`, a body that moves takes the mass and inertia its shape's volume and density give it, Jolt's
   `CalculateMassAndInertia`. A `mass` given, in kilograms, takes the place of that one, the shape's inertia scaled to
   it, Jolt's `CalculateInertia`; `addBody` refuses one not above 0, or not finite, as `MassRefused`, and makes nothing.
-  A static body has no mass, and Jolt reads none.
+  It refuses a body that moves of a shape with no mass, a mutable compound of no part, the same way, given a mass or
+  not, as Jolt refuses it. A static body has no mass, and Jolt reads none.
 - **`removeBody(BodyId body)`** removes and frees it. Its id names nothing after: a later body in its slot carries a
   new sequence number, so its id differs.
 - **Read back, as of the last step:** `position`, `rotation`, `linearVelocity`, `angularVelocity`, `isActive` (a moving
@@ -132,6 +151,12 @@ body keeps what it was made with, so a density set later changes only the bodies
   hold, as Jolt answers) and `bodyCount()`.
 - **`BodyId`** is Jolt's `BodyID`, its index and sequence number: `raw()`, `fromRaw(raw:)`, `invalid()`, `isValid()`,
   `equals(other:)`.
+- **`fn Result<Unit, PhysicsError> setShape(BodyId body, const ref Shape shape, bool updateMassProperties)`** gives a
+  body another shape between steps, Jolt's `SetShape`: its position and rotation are kept, Jolt moving its centre of
+  mass to the new shape's, and a body that moves is woken. With `updateMassProperties` a body that moves takes the new
+  shape's mass and inertia, a `mass` it was given replaced, as Jolt does; without, it keeps its own. It refuses a shape
+  with no mass for a body that moves whose mass is to be updated, as `MassRefused`, the body's own shape kept. A body
+  the system does not hold is left alone.
 - **`setObjectLayer(BodyId body, uint32 objectLayer)`** moves a body to another object layer, Jolt's
   `SetObjectLayer`: from its next step it meets what that layer meets, sorted into that layer's tree. It panics on a
   layer the system does not hold, and leaves a body the system does not hold alone. **`objectLayer(body)`** reads it
@@ -259,8 +284,9 @@ target and at every thread count**, Jolt's cross-platform determinism (AGENTS.jo
 with a fixed scene, a floor, a pyramid of ten boxes, three spheres, a turned box and two characters walking into it,
 one with an inner body, a kinematic paddle moved through the pyramid each step, a cube of density 3,000 whose
 velocities are set, and a ball of a given mass pushed by an impulse at a point, forces, torques and angular impulses,
-one sphere teleported, stepped 240 times at 60 Hz, whose hash of every body's position, rotation and velocities,
-every character's state, and what 29 rays and two swept shapes then meet is recorded once and held on every leg and at
+one sphere teleported, a static compound step with a compound L dropped onto it, and a cube given a compound's shape
+mid-run, stepped 240 times at 60 Hz, whose hash of every body's position, rotation and velocities, every character's
+state, and what 31 rays and two swept shapes then meet is recorded once and held on every leg and at
 1, 4 and the default worker threads. A change to Jolt, joltc, the configuration or the scene re-records it, with its reason.
 
 Jolt's own conditions hold for a program: the same calls in the same order; and what Jolt answers in no fixed order

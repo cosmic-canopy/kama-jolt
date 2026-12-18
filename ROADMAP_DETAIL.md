@@ -18,7 +18,12 @@ added to the hash's scene, so every leg holds it.
 **Builds:** cylinder, convex hull, triangle mesh, height field and compound shapes, and a shape scaled or offset, each
 made with what Jolt refuses checked first and answered as a `PhysicsError`, as a box, a sphere and a capsule are. And
 a box's convex radius below Jolt's 0.05 m, as `BoxShapeSettings` takes one: `box` holds it at 0.05 m, so it refuses a
-box under 10 cm on any side, such as a level's thin wall (found by kyoten's physics module, 2026-12-06).
+box under 10 cm on any side, such as a level's thin wall (found by kyoten's physics module, 2026-12-06). And a mutable
+compound changed in place, Jolt's `AddShape`, `RemoveShape` and `ModifyShapes`, a body told by `NotifyShapeChanged`.
+
+**Built 2026-12-18:** the static and mutable compounds made from their settings, a shape moved and turned
+(`RotatedTranslatedShape`), the empty shape and a body's shape set anew, for kyoten's KYR-82 part 5 (AGENTS.jolt.md
+§ Where things stand).
 
 **Open, asked when it comes up:** a triangle mesh in Jolt is for static bodies, colliding with neither another mesh
 nor a height field; whether a level's moving props are convex hulls made from their meshes or compounds of boxes is the

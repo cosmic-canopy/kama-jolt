@@ -27,6 +27,12 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `setObjectLayer(body, objectLayer)` and `objectLayer(body)`, Jolt's `SetObjectLayer` and `GetObjectLayer`, and
   `setCharacterObjectLayer`.
 - `QueryFilter.ofGroups(groups)`: a query meeting the bodies whose layer's groups share one with the query's.
+- Compounds (JOLT-3), under Jolt's names: `StaticCompoundShapeSettings` and `MutableCompoundShapeSettings`, each
+  `addShape(position, rotation, shape)`, given up to `Shape.staticCompound` and `Shape.mutableCompound`. A static
+  compound of no part, and a compound nested past Jolt's 32 bits of sub shape id, refused as `ShapeFailed`.
+- `Shape.rotatedTranslated`, a shape moved and turned, and `Shape.empty`, colliding with nothing.
+- `PhysicsSystem.setShape(body, shape, updateMassProperties)`, Jolt's `SetShape`: a body given another shape, its
+  position and rotation kept, a body that moves woken, its mass the new shape's when updated.
 
 ### Changed
 
@@ -34,6 +40,12 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   steps; `Layers`' table layer i is the system's object layer i, in group i. The determinism scene's hash is unchanged
   on it.
 - `Layers.create` takes no object layer, for a system whose layers are all by sets.
+- `Shape.density()` answers `Optional<float32>`, `None` for a shape not convex, and `setDensity` refuses a shape not
+  convex as `ShapeFailed`: a compound, a shape moved and turned and the empty shape have no density of their own.
+- A body that moves of a shape with no mass, a mutable compound of no part, is refused as `MassRefused` by `addBody`,
+  and by `setShape` when its mass is to be updated, as Jolt refuses it.
+- The determinism scene gains a static compound step, a compound L dropped onto it and a cube given a compound's shape
+  mid-run, and two rays down through them, and its hash is re-recorded.
 - The determinism scene gains a kinematic paddle, a dense cube, a ball of a given mass, pushes, velocities set and a
   teleport, and its hash is re-recorded.
 - SPEC § Determinism names a program's own arithmetic as a condition of the same bits: kama's `reproducible-float`,
@@ -49,9 +61,9 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Needs kama 0.9.1165 or later, kyoten's pin: the layers' map is keyed by a `BitSet`, which kama first allows in
   0.9.1162 (KR-537).
-- The tests: 248 cases natively and 247 on wasm, the determinism scene's hash held on every leg and at three thread
+- The tests: 279 cases natively and 278 on wasm, the determinism scene's hash held on every leg and at three thread
   counts, and each of the package's 22 panics run on its own on every leg. CI was green on Linux x86-64, Windows x86-64
-  and macOS arm64 on the 0.9.1165 pin (`6ca3ed9`).
+  and macOS arm64 on the 0.9.1165 pin before the compound (`6ca3ed9`).
 
 ## [0.1.0] — 2026-12-10
 

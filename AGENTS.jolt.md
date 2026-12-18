@@ -88,9 +88,23 @@ which no case read over more than a few layers, now caught by forty layers' ever
 earlier layer never learning a later one's tree, now caught by a ball whose layer was asked for before its floor's,
 in another tree.
 
+**JOLT-3's compound is built (2026-12-18, the Windows box, on kyoten's pin 0.9.1165), for kyoten's KYR-82 part 5,
+several shapes on one body** ([SPEC.md](SPEC.md) § Shapes and § Bodies): Jolt's static and mutable compounds made from
+their settings, a shape moved and turned, the empty shape, a body given another shape (`setShape`), and a body that
+moves refused a shape with no mass. 31 new cases, written before the code and green on their first run, so each is
+proved by mutation, every value worked by hand; one, the empty shape's centre of mass, first expected a quarter turn
+and found Jolt puts a body of the empty shape to sleep at 0.5 s even spinning (§ Settled). The determinism scene gains
+a static compound step, a compound L dropped onto it and a cube reshaped into a leaning tower at step 100, its
+`SCENE_HASH` re-recorded as 4258141562291352035 on Windows, held at 1, 4 and the default worker threads. On Windows 279
+cases natively in debug and 278 on wasm in debug, none failed; CI runs the rest. Its 23 mutations, on a worktree beside
+the checkout, are each caught: a mutable compound's refusal dropped crashed the run, a part of the mutable tower left
+unturned moved the hash, and every other mutation failed the case written for it. Left in the row: the cylinder, the
+convex hull, the triangle mesh, the height field, a scaled shape, a box's convex radius below 0.05 m, and a mutable
+compound changed in place.
+
 **0.1.1 is ready to publish, at the owner's word (2026-12-16, kyoten's eighty-fifth session), and waits for a kama
-release at its floor** (JOLT-16): the moving bodies and the object layers, from `main`, published from the Mac as 0.1.0
-was. Its floor is 0.9.1165, kyoten's pin, and the first kama it builds on is 0.9.1162, whose `BitSet` keys the layers'
+release at its floor** (JOLT-16): the moving bodies and the object layers, and JOLT-3's compound since 2026-12-18, from
+`main`, published from the Mac as 0.1.0 was. Its floor is 0.9.1165, kyoten's pin, and the first kama it builds on is 0.9.1162, whose `BitSet` keys the layers'
 map (KR-537). The newest kama release is 0.9.1126. The registry's index does not carry a package's floor yet, so a
 `^0.1.0` resolved on a released compiler would pick 0.1.1 and be refused at install (kama's `docs/packages.md`, *What
 compiler a package needs*): 0.1.1 is published with the first kama release at 0.9.1165 or later, as 0.1.0 was with
@@ -331,6 +345,31 @@ Each is the conventional path or the only one that builds, reported to the owner
 keeps for each group, marked in a set of layers and read back ascending, as the seam's filter searches them: a first
 build that tested every layer at each query took 20,000 rays over one group 25.8 ms at 1,000 layers and 214 ms at
 8,192, against 8.6 ms over a set, where the lists take 9.9 and 10.7 ms.
+- **A compound's settings are given up to the shape made from them** (`Shape.staticCompound(settings: give parts)`):
+  Jolt's `ShapeSettings::Create` keeps its first result and answers it again (`mCachedResult`), so settings reused
+  after a part was added would make the old shape without a word, and joltc binds no `ClearCachedResult`. Moved in,
+  reusing them is a compile error. Two settings types, as Jolt has two, so its documentation reads across.
+- **A mutable compound changed in place is not bound yet:** kyoten rebuilds a body's shape whole at each change, as
+  Godot's Jolt module does (kyoten's physics.md § Decided, 2026-12-18, question 38), so nothing yet needs Jolt's
+  `AddShape`, `RemoveShape` and `ModifyShapes` on a shape a body holds, and the `NotifyShapeChanged` each then asks. It
+  stays in JOLT-3's row.
+- **A shape with no mass is refused at the body that moves, never at the shape:** Jolt makes a mutable compound of no
+  part, and a static body of one, and asserts only when a body that moves takes its mass ("Invalid mass",
+  `MotionProperties::SetMassProperties`), an assert the configuration compiles out, which leaves an infinite inverse
+  mass. Refused given a mass too, since Jolt then scales no inertia (`MassProperties::ScaleToMass`). The seam reads a
+  shape's mass (`jolt_seam_shape_mass`) as `jolt_seam_body_settings_mass` writes one, so joltc's `JPH_MassProperties`
+  and its matrix stay unspelt.
+- **`setShape` wakes a body that moves,** as every call the package makes on a body does (`JPH_Activation_Activate`),
+  where Godot's Jolt module passes `DontActivate`: a sleeping body whose shape grows into a wall must resolve it. Jolt
+  never wakes a static body. With its mass updated, a mass given at `addBody` is replaced, as Jolt does; a program that
+  keeps one passes `false` and sets its own, as Godot does, once the package binds a mass set (kyoten's KYR-86).
+- **`density()` answers `Optional`,** `None` for a shape not convex, since what Jolt makes decides it: a static compound
+  of one part at its origin, unturned, is that part, convex.
+- **A part's rotation is a unit quaternion, unchecked,** as a body's is: Jolt keeps a part's rotation as three floats,
+  its w taken as positive (`CompoundShape::SubShape::SetRotation`), and asserts nothing.
+- **The empty shape sleeps even spinning:** Jolt gauges sleep by how far points on a body's bounds move
+  (`Body::UpdateSleepStateInternal`), and the empty shape's bounds have no extent, so a body of one sleeps after Jolt's
+  0.5 s. A body is on the empty shape only until its shapes join it, at load in kyoten's case.
 - **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
   `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
   and the object-layer pair filter decides every pair, so the steps and the hash are the same. For queries, likewise:

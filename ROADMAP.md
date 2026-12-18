@@ -22,14 +22,15 @@ what a level of records and glTF needs, then the rest as programs need it.
 
 ## NOW: kyoten's player
 
-Built: Jolt and joltc vendored and built by kama on every target, a system, box, sphere and capsule shapes, bodies,
+Built: Jolt and joltc vendored and built by kama on every target, a system, box, sphere and capsule shapes, static and
+mutable compounds of them, a shape moved and turned, the empty shape, bodies and a body's shape set anew,
 a moving body's controls, object layers by group and mask, Jolt's `CharacterVirtual`, a ray and a swept shape, a step,
 and the determinism hash held on every leg ([SPEC.md](SPEC.md)).
 
 | id | item | why |
 |---|---|---|
-| JOLT-16 | **0.1.1 published**, the moving bodies and the object layers, with the first kama release at its floor, 0.9.1165 (the owner, 2026-12-16) | [where it stands](AGENTS.jolt.md#where-things-stand) |
-| JOLT-3 | *Claimed: Windows box, 2026-12-17, the compound first, for kyoten's KYR-82 part 5.* **The level's shapes**: cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
+| JOLT-16 | **0.1.1 published**, the moving bodies, the object layers and the compound, with the first kama release at its floor, 0.9.1165 (the owner, 2026-12-16) | [where it stands](AGENTS.jolt.md#where-things-stand) |
+| JOLT-3 | **The level's shapes**: cylinder, convex hull, triangle mesh, height field, a scaled shape, a thin box, and a mutable compound changed in place; the compound built (2026-12-18) | [detail](ROADMAP_DETAIL.md#shapes) |
 | JOLT-14 | **A motion changed while the program runs**: Jolt's `SetMotionType`, on a body made able to | [detail](ROADMAP_DETAIL.md#motion-changed) |
 
 ## LATER: as programs need them
