@@ -88,6 +88,7 @@ import {
     jolt::native::JPH_BodyInterface_GetMotionType,
     jolt::native::JPH_BodyInterface_GetObjectLayer,
     jolt::native::JPH_BodyInterface_SetObjectLayer,
+    jolt::native::JPH_BodyInterface_SetShape,
     jolt::native::JPH_BodyInterface_MoveKinematic,
     jolt::native::JPH_BodyInterface_SetPositionAndRotation,
     jolt::native::JPH_BodyInterface_SetLinearVelocity,
@@ -127,6 +128,7 @@ import {
     jolt::native::jolt_seam_cast_ray,
     jolt::native::jolt_seam_cast_shape,
     jolt::native::jolt_seam_body_settings_mass,
+    jolt::native::jolt_seam_shape_mass,
     jolt::native::jolt_seam_layers_create,
     jolt::native::jolt_seam_layers_destroy,
     jolt::native::jolt_seam_layers_trees,
@@ -215,10 +217,14 @@ type resource PhysicsSystem {
 
     // Makes a body of `shape` and adds it, active if it moves: Jolt never activates a static body
     // (BodyInterface::AddBody). The body keeps its own reference to the shape. A mass given not above 0, or not finite,
-    // is refused as `MassRefused`, and nothing is added.
+    // is refused as `MassRefused`, and so is a body that moves of a shape with no mass (a mutable compound of no part),
+    // as Jolt refuses it ("Invalid mass"); nothing is added.
     public unsafe fn Result<BodyId, PhysicsError> addBody(const ref Shape shape, BodyCreationSettings settings)
     {
         if (settings.objectLayer >= this.layers.count()) { panic(msg: "PhysicsSystem.addBody: no such object layer"); }
+        if (settings.motionType != MotionType::Static && !aboveZero(x: jolt_seam_shape_mass(shape: shape.raw()))) {
+            return Result::Err(error: PhysicsError::MassRefused);
+        }
         match (settings.mass) {
             case Some(value: m): { if (!aboveZero(x: m)) { return Result::Err(error: PhysicsError::MassRefused); } }
             case None: { }
@@ -342,6 +348,23 @@ type resource PhysicsSystem {
     {
         if (objectLayer >= this.layers.count()) { panic(msg: "PhysicsSystem.setObjectLayer: no such object layer"); }
         JPH_BodyInterface_SetObjectLayer(bodyInterface: this.bodies, bodyId: body.raw(), layer: objectLayer);
+    }
+
+    // Gives `body` `shape` in place of its own, Jolt's `BodyInterface::SetShape`, and wakes it if it moves: its position
+    // and rotation are kept, Jolt moving its centre of mass to the new shape's. With `updateMassProperties` a body that
+    // moves takes the new shape's mass and inertia, as `addBody` would give it with no mass, a mass it was given replaced;
+    // without, it keeps its own. A body that moves is refused a shape with no mass (a mutable compound of no part) as
+    // `MassRefused` when its mass is to be updated, as Jolt refuses it ("Invalid mass"), keeping its own. A body the system
+    // does not hold is left alone, as Jolt leaves it.
+    public unsafe fn Result<Unit, PhysicsError> setShape(BodyId body, const ref Shape shape, bool updateMassProperties)
+    {
+        if (updateMassProperties && this.motionType(body: body) != MotionType::Static
+            && !aboveZero(x: jolt_seam_shape_mass(shape: shape.raw()))) {
+            return Result::Err(error: PhysicsError::MassRefused);
+        }
+        JPH_BodyInterface_SetShape(bodyInterface: this.bodies, bodyId: body.raw(), shape: shape.raw(),
+            updateMassProperties: updateMassProperties, activationMode: JPH_Activation::JPH_Activation_Activate);
+        return Result::Ok(value: Unit::Unit);
     }
 
     // The object layer `body` is in; 4294967295, Jolt's invalid layer, for a body the system does not hold.

@@ -13,6 +13,8 @@ import {
     jolt::PhysicsError,
     jolt::Layers,
     jolt::Shape,
+    jolt::StaticCompoundShapeSettings,
+    jolt::MutableCompoundShapeSettings,
     jolt::BodyId,
     jolt::BodyCreationSettings,
     jolt::MotionType,
@@ -38,11 +40,11 @@ import {
 
 export { determinismCases };
 
-// Recorded on Windows natively, debug, on 2026-12-14, when JOLT-13's moving bodies joined the scene: a kinematic paddle,
-// a cube of its own density sent by a velocity set, a ball of a mass given pushed at a point and by forces, and a sphere
-// set somewhere else. Held on every leg since. Before it, 7629672648007984468 from 2026-12-05, when the scene's queries
-// joined its hash.
-comptime uint64 SCENE_HASH = 15389305762232988655;
+// Recorded on Windows natively, debug, on 2026-12-18, when JOLT-3's compounds joined the scene: a static step of two
+// boxes, an L of two dropped onto it, and a cube reshaped into a tower of two, its mass updated, with a ray down through
+// each of the step and the tower. Before it, 15389305762232988655 from 2026-12-14, when JOLT-13's moving bodies joined
+// it, and 7629672648007984468 from 2026-12-05, when the scene's queries joined its hash.
+comptime uint64 SCENE_HASH = 4258141562291352035;
 comptime int32 SCENE_STEPS = 240;
 
 type value Fnv {
@@ -64,7 +66,9 @@ type value Fnv {
 // is hashed among the bodies. Since JOLT-13, bodies moved as a program moves them (`moveScene`): a kinematic paddle swept
 // through the pyramid along Z, turning as it goes; a cube of 3,000 kg/m³ sent into it by a velocity set; a ball given
 // 50 kg, pushed by an impulse at a point, then by a force and a torque for half a second; and the first of the dropped
-// spheres, set back above the pyramid once to fall again. Then rays and swept shapes cast through what is left
+// spheres, set back above the pyramid once to fall again. Since JOLT-3, bodies of several shapes: a static step of a
+// slab and a cube, an L of a cube and a plank dropped turned onto it, and a cube reshaped where it stands into a leaning
+// tower of two at step 100, its mass updated (`moveScene`). Then rays and swept shapes cast through what is left
 // (`hashQueries`). `walkerX` is where the one with an inner body ends, and `queryHits` how many of the queries met a body.
 fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     PhysicsSettings settings = PhysicsSettings.defaults();
@@ -105,10 +109,23 @@ fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     light.mass = Optional::Some(value: 50.0);
     BodyId pushed = addBody(system: ref system, shape: ball, settings: light);
     bodies.add(item: pushed);
+    Shape stepShape = makeShape(r: Shape.staticCompound(settings: stepParts()));
+    bodies.add(item: addBody(system: ref system, shape: stepShape, settings: staticAt(position: F32Vec3.of(x: 3.0, y: 0.25, z: -3.0), layer: 0)));
+    Shape ell = makeShape(r: Shape.staticCompound(settings: ellParts()));
+    BodyCreationSettings thrown = BodyCreationSettings.of(position: F32Vec3.of(x: 3.2, y: 4.0, z: -3.1),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.0, y: 0.6, z: 0.8), rad: 0.9), motionType: MotionType::Dynamic,
+        objectLayer: 1);
+    bodies.add(item: addBody(system: ref system, shape: ell, settings: thrown));
+    BodyId reshaped = addBody(system: ref system, shape: cube, settings: dynamicAt(position: F32Vec3.of(x: -2.5, y: 0.5, z: 2.5), layer: 1));
+    bodies.add(item: reshaped);
+    Shape tower = makeShape(r: Shape.mutableCompound(settings: towerParts()));
     system.optimizeBroadPhase();
 
     for (int32 s = 0; s < SCENE_STEPS; s = s + 1) {
         moveScene(system: ref system, s: s, paddle: paddle, heavy: heavy, pushed: pushed, dropped: bodies[11]);
+        if (s == 100 && !denseOk(r: system.setShape(body: reshaped, shape: tower, updateMassProperties: true))) {
+            panic(msg: "the scene's tower was refused");
+        }
         driveCharacter(system: ref system, c: solid, walk: F32Vec3.of(x: 2.5, y: 0.0, z: 0.0), extended: true);
         driveCharacter(system: ref system, c: plain, walk: F32Vec3.of(x: -2.0, y: 0.0, z: 0.1), extended: true);
         StepReport r = system.step(deltaTime: 1.0 / 60.0, collisionSteps: 1);
@@ -160,6 +177,38 @@ fn void moveScene(ref PhysicsSystem system, int32 s, BodyId paddle, BodyId heavy
     }
 }
 
+// The scene's static step: a slab 2 m square and 0.5 m high, a cube on its +X half.
+fn StaticCompoundShapeSettings stepParts() {
+    StaticCompoundShapeSettings parts = StaticCompoundShapeSettings.make();
+    Shape slab = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 1.0, y: 0.25, z: 1.0)));
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    parts.addShape(position: F32Vec3.zero(), rotation: F32Quat.identity(), shape: slab);
+    parts.addShape(position: F32Vec3.of(x: 0.5, y: 0.75, z: 0.0), rotation: F32Quat.identity(), shape: cube);
+    return give parts;
+}
+
+// The scene's L: a cube, and a plank 2 m long standing on it turned a quarter about Z, of 2,000 kg/m³.
+fn StaticCompoundShapeSettings ellParts() {
+    StaticCompoundShapeSettings parts = StaticCompoundShapeSettings.make();
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    Shape plank = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 1.0, y: 0.2, z: 0.3)));
+    if (!denseOk(r: plank.setDensity(density: 2000.0))) { panic(msg: "the scene's plank was refused its density"); }
+    parts.addShape(position: F32Vec3.zero(), rotation: F32Quat.identity(), shape: cube);
+    parts.addShape(position: F32Vec3.of(x: 0.3, y: 1.5, z: 0.0),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.0, y: 0.0, z: 1.0), rad: 1.5707964), shape: plank);
+    return give parts;
+}
+
+// The scene's tower: a cube, and another leaning out above it.
+fn MutableCompoundShapeSettings towerParts() {
+    MutableCompoundShapeSettings parts = MutableCompoundShapeSettings.make();
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    parts.addShape(position: F32Vec3.zero(), rotation: F32Quat.identity(), shape: cube);
+    parts.addShape(position: F32Vec3.of(x: 0.6, y: 1.0, z: 0.1),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.0, y: 1.0, z: 0.0), rad: 0.4), shape: cube);
+    return give parts;
+}
+
 fn bool denseOk(Result<Unit, PhysicsError> r) {
     match (r) {
         case Ok(value: _): { return true; }
@@ -176,7 +225,7 @@ fn void hashCharacter(ref Fnv h, const ref PhysicsSystem system, CharacterId c) 
     h.vec(v: system.characterGroundNormal(character: c));
 }
 
-// Rays down through the fallen pyramid on a grid, and along X at two heights, as a layer; a sphere swept down and a
+// Rays down through the fallen pyramid on a grid, through the step and the tower, and along X at two heights, as a layer; a sphere swept down and a
 // box swept along X, turned, over a set of layers; each answer hashed, a miss as one word.
 fn int32 hashQueries(ref Fnv h, const ref PhysicsSystem system, const ref Shape ball, const ref Shape cube) {
     int32 hits = 0;
@@ -188,6 +237,10 @@ fn int32 hashQueries(ref Fnv h, const ref PhysicsSystem system, const ref Shape 
                 filter: moving));
         }
     }
+    hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: 3.3, y: 12.0, z: -3.2), direction: F32Vec3.of(x: 0.0, y: -13.0, z: 0.0),
+        filter: moving));
+    hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: -2.3, y: 12.0, z: 2.5), direction: F32Vec3.of(x: 0.0, y: -13.0, z: 0.0),
+        filter: moving));
     hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: -9.0, y: 0.5, z: 0.0), direction: F32Vec3.of(x: 18.0, y: 0.0, z: 0.0),
         filter: moving));
     hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: 9.0, y: 1.2, z: 0.1), direction: F32Vec3.of(x: -18.0, y: 0.0, z: 0.0),
@@ -272,7 +325,7 @@ fn void determinismCases(ref Run run) {
     // Unhindered, 2.5 m/s for four seconds would take it from x -5 to 5.
     run.check(name: "determinism: the scene's character with an inner body meets what is in its way, short of where it walked to",
         ok: walkerX > -4.0 && walkerX < 4.5, why: "it ended at x ${walkerX}");
-    // Each of the 27 rays down meets the floor at least, and the rest each meet a body in the scene.
-    run.check(name: "determinism: every one of the scene's 31 queries meets a body, so the hash holds what each met",
-        ok: queryHits == 31, why: "${queryHits} met one");
+    // Each of the 29 rays down meets the floor at least, and the rest each meet a body in the scene.
+    run.check(name: "determinism: every one of the scene's 33 queries meets a body, so the hash holds what each met",
+        ok: queryHits == 33, why: "${queryHits} met one");
 }

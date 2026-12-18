@@ -3,9 +3,16 @@
 // A shape may be made before any system, so each constructor starts Jolt (joltc's JPH_Init does nothing the second
 // time): without its allocator, Jolt's first `new` crashes.
 //
-// DENSITY. Each shape is convex, so it has a density, Jolt's 1,000 kg/m³ until set (ConvexShape::SetDensity), from
-// which a body that moves takes its mass and inertia when it is made. A body keeps what it was made with, so a density
-// set later changes only the bodies made after.
+// DENSITY. A convex shape (a box, a sphere, a capsule) has a density, Jolt's 1,000 kg/m³ until set
+// (ConvexShape::SetDensity), from which a body that moves takes its mass and inertia when it is made. A body keeps what it
+// was made with, so a density set later changes only the bodies made after. A shape of parts (a compound, an offset
+// shape) has none of its own: each part weighs by its own.
+//
+// COMPOUNDS. Several shapes made one, each placed and turned within it, under Jolt's names: a `StaticCompoundShape`
+// from a `StaticCompoundShapeSettings`, made whole and fastest to query, and a `MutableCompoundShape` from a
+// `MutableCompoundShapeSettings`, which Jolt can change in place and queries more slowly. The settings are given up to
+// the shape made from them: Jolt keeps a settings object's first result and answers it again, so a part added after
+// would be lost without a word. Jolt holds a reference to each part, so a part may be dropped once the settings hold it.
 
 import {
     std::math::F32Vec3,
@@ -19,9 +26,22 @@ import {
     jolt::native::JPH_Shape_Destroy,
     jolt::native::JPH_ConvexShape_SetDensity,
     jolt::native::JPH_ConvexShape_GetDensity,
+    jolt::native::JPH_ShapeType,
+    jolt::native::JPH_Shape_GetType,
+    jolt::native::JPH_Quat,
+    jolt::native::JPH_ShapeSettings_Destroy,
+    jolt::native::JPH_CompoundShapeSettings_AddShape2,
+    jolt::native::JPH_StaticCompoundShapeSettings_Create,
+    jolt::native::JPH_StaticCompoundShape_Create,
+    jolt::native::JPH_MutableCompoundShapeSettings_Create,
+    jolt::native::JPH_MutableCompoundShape_Create,
+    jolt::native::JPH_RotatedTranslatedShape_Create,
+    jolt::native::JPH_EmptyShapeSettings_Create,
+    jolt::native::JPH_EmptyShapeSettings_CreateShape,
+    std::math::F32Quat,
 };
 
-export { Shape };
+export { Shape, StaticCompoundShapeSettings, MutableCompoundShapeSettings };
 
 // Jolt's default convex radius (JPH_DEFAULT_CONVEX_RADIUS): the rounding a box keeps for its collision tests, so a box's
 // half extent must be above it on every axis.
@@ -34,6 +54,9 @@ type resource Shape {
     friend PhysicsSystem::addCharacter[raw];
     friend PhysicsSystem::addCharacterWithInnerBody[raw];
     friend PhysicsSystem::castShape[raw];
+    friend PhysicsSystem::setShape[raw];
+    friend StaticCompoundShapeSettings::addShape[raw];
+    friend MutableCompoundShapeSettings::addShape[raw];
 
     // A box of half extent `halfExtent` about its centre, each half above 0.05 m, Jolt's convex radius, and finite.
     public unsafe ctor Result<Shape, PhysicsError> box(F32Vec3 halfExtent)
@@ -67,16 +90,66 @@ type resource Shape {
         this.handle = JPH_CapsuleShape_Create(halfHeightOfCylinder: halfHeightOfCylinder, radius: radius);
     }
 
-    // Sets the shape's density in kg/m³, above 0 and finite; refused as `ShapeFailed` otherwise, the shape's kept.
+    // Jolt's StaticCompoundShape of the parts `settings` holds, made whole: refused as `ShapeFailed` with no part, as
+    // Jolt refuses it ("Compound needs a sub shape!"). Of one part Jolt makes no compound: the part itself at its
+    // compound's origin unturned, else that part offset and turned (a RotatedTranslatedShape).
+    public unsafe ctor Result<Shape, PhysicsError> staticCompound(StaticCompoundShapeSettings settings)
+    {
+        bool started = JPH_Init();
+        UnsafePtr made = JPH_StaticCompoundShape_Create(settings: settings.raw());
+        if (made == null) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        this.handle = made;
+    }
+
+    // Jolt's MutableCompoundShape of the parts `settings` holds. It may hold no part, and has no mass then, so a body that
+    // moves cannot take it (`PhysicsSystem.addBody`, `setShape`).
+    public unsafe ctor Result<Shape, PhysicsError> mutableCompound(MutableCompoundShapeSettings settings)
+    {
+        bool started = JPH_Init();
+        UnsafePtr made = JPH_MutableCompoundShape_Create(settings: settings.raw());
+        if (made == null) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        this.handle = made;
+    }
+
+    // `shape` moved by `position` and turned by `rotation`, a unit quaternion, within the shape made: Jolt's
+    // RotatedTranslatedShape. It holds its own reference to `shape`.
+    public unsafe ctor rotatedTranslated(F32Vec3 position, F32Quat rotation, const ref Shape shape)
+    {
+        bool started = JPH_Init();
+        JPH_Vec3 p = JPH_Vec3.of(x: position.x, y: position.y, z: position.z);
+        JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
+        this.handle = JPH_RotatedTranslatedShape_Create(position: addr(of: p), rotation: addr(of: r), shape: shape.raw());
+    }
+
+    // Jolt's EmptyShape: no volume, met by no query and colliding with nothing, its centre of mass at `centerOfMass`, a
+    // placeholder for a body made before its shape is known. A body that moves of one weighs 1 kg, its inertia the
+    // identity, as Jolt gives it.
+    public unsafe ctor empty(F32Vec3 centerOfMass)
+    {
+        bool started = JPH_Init();
+        JPH_Vec3 c = JPH_Vec3.of(x: centerOfMass.x, y: centerOfMass.y, z: centerOfMass.z);
+        UnsafePtr settings = JPH_EmptyShapeSettings_Create(centerOfMass: addr(of: c));
+        this.handle = JPH_EmptyShapeSettings_CreateShape(settings: settings);
+        JPH_ShapeSettings_Destroy(settings: settings);
+    }
+
+    // Sets the shape's density in kg/m³, above 0 and finite; refused as `ShapeFailed` otherwise, or for a shape that is
+    // not convex, which has no density of its own, the shape's kept.
     public unsafe fn Result<Unit, PhysicsError> setDensity(float32 density)
     {
-        if (!sizeAbove(x: density, least: 0.0)) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        if (!this.isConvex() || !sizeAbove(x: density, least: 0.0)) { return Result::Err(error: PhysicsError::ShapeFailed); }
         JPH_ConvexShape_SetDensity(shape: this.handle, inDensity: density);
         return Result::Ok(value: Unit::Unit);
     }
 
-    // The shape's density in kg/m³: Jolt's 1,000 until set.
-    public unsafe const fn float32 density() { return JPH_ConvexShape_GetDensity(shape: this.handle); }
+    // The shape's density in kg/m³, Jolt's 1,000 until set; `None` for a shape that is not convex, which has none.
+    public unsafe const fn Optional<float32> density()
+    {
+        if (!this.isConvex()) { return Optional::None; }
+        return Optional::Some(value: JPH_ConvexShape_GetDensity(shape: this.handle));
+    }
+
+    unsafe const fn bool isConvex() { return JPH_Shape_GetType(shape: this.handle) == JPH_ShapeType::JPH_ShapeType_Convex; }
 
     unsafe ~Shape() { JPH_Shape_Destroy(shape: this.handle); }
 
@@ -89,4 +162,59 @@ fn bool sizeAbove(float32 x, float32 least)
 {
     float32 d = x - x;
     return x > least && d == 0.0;
+}
+
+// The parts of a StaticCompoundShape, Jolt's StaticCompoundShapeSettings: each `addShape` places and turns one, and
+// `Shape.staticCompound` is handed them.
+type resource StaticCompoundShapeSettings {
+    UnsafePtr handle;   // JPH_StaticCompoundShapeSettings*, one reference
+
+    friend Shape::staticCompound[raw];
+
+    public unsafe ctor make()
+    {
+        bool started = JPH_Init();
+        this.handle = JPH_StaticCompoundShapeSettings_Create();
+    }
+
+    // Adds `shape` at `position` turned by `rotation`, a unit quaternion, within the compound; the settings hold their own
+    // reference to it.
+    public unsafe fn void addShape(F32Vec3 position, F32Quat rotation, const ref Shape shape)
+    {
+        JPH_Vec3 p = JPH_Vec3.of(x: position.x, y: position.y, z: position.z);
+        JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
+        JPH_CompoundShapeSettings_AddShape2(settings: this.handle, position: addr(of: p), rotation: addr(of: r),
+            shape: shape.raw(), userData: 0);
+    }
+
+    unsafe ~StaticCompoundShapeSettings() { JPH_ShapeSettings_Destroy(settings: this.handle); }
+
+    unsafe const fn UnsafePtr raw() { return this.handle; }
+}
+
+// The parts of a MutableCompoundShape, Jolt's MutableCompoundShapeSettings, as `StaticCompoundShapeSettings`' are.
+type resource MutableCompoundShapeSettings {
+    UnsafePtr handle;   // JPH_MutableCompoundShapeSettings*, one reference
+
+    friend Shape::mutableCompound[raw];
+
+    public unsafe ctor make()
+    {
+        bool started = JPH_Init();
+        this.handle = JPH_MutableCompoundShapeSettings_Create();
+    }
+
+    // Adds `shape` at `position` turned by `rotation`, a unit quaternion, within the compound; the settings hold their own
+    // reference to it.
+    public unsafe fn void addShape(F32Vec3 position, F32Quat rotation, const ref Shape shape)
+    {
+        JPH_Vec3 p = JPH_Vec3.of(x: position.x, y: position.y, z: position.z);
+        JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
+        JPH_CompoundShapeSettings_AddShape2(settings: this.handle, position: addr(of: p), rotation: addr(of: r),
+            shape: shape.raw(), userData: 0);
+    }
+
+    unsafe ~MutableCompoundShapeSettings() { JPH_ShapeSettings_Destroy(settings: this.handle); }
+
+    unsafe const fn UnsafePtr raw() { return this.handle; }
 }

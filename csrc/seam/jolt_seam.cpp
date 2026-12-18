@@ -459,3 +459,10 @@ extern "C" void jolt_seam_body_settings_mass(JPH_BodyCreationSettings* settings,
 	JPH_BodyCreationSettings_SetMassPropertiesOverride(settings, &given);
 	JPH_BodyCreationSettings_SetOverrideMassProperties(settings, JPH_OverrideMassProperties_CalculateInertia);
 }
+
+extern "C" float jolt_seam_shape_mass(const JPH_Shape* shape)
+{
+	JPH_MassProperties properties = {};
+	JPH_Shape_GetMassProperties(shape, &properties);
+	return properties.mass;
+}

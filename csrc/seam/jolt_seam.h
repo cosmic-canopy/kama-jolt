@@ -34,6 +34,10 @@ JPH_CharacterVirtual* jolt_seam_character_virtual_create(const JPH_CharacterBase
 // binding never spells joltc's `JPH_MassProperties` and its inertia matrix.
 void jolt_seam_body_settings_mass(JPH_BodyCreationSettings* settings, float mass);
 
+// A shape's mass in kilograms, Jolt's `Shape::GetMassProperties`, for the same reason: 0 for a compound of no part, which
+// a body that moves cannot take (Jolt asserts "Invalid mass" in `MotionProperties::SetMassProperties`).
+float jolt_seam_shape_mass(const JPH_Shape* shape);
+
 // Jolt's own defaults for `CharacterVirtual::ExtendedUpdate` (`CharacterVirtual::ExtendedUpdateSettings`), which joltc
 // does not offer.
 void jolt_seam_extended_update_defaults(JPH_ExtendedUpdateSettings* settings);

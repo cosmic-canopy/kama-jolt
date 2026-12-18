@@ -71,6 +71,15 @@ fn bool turned(F32Quat q, F32Quat want, float32 within) {
         && near(a: q.z, b: want.z, within: within) && near(a: q.w, b: want.w, within: within);
 }
 
+// A convex shape's density, or -1 if it reads as having none.
+fn float32 densityOf(const ref Shape shape) {
+    Optional<float32> d = shape.density();
+    match (d) {
+        case Some(value: v): { return v; }
+        case None: { return -1.0; }
+    };
+}
+
 fn bool densityRefused(Result<Unit, PhysicsError> r) {
     match (r) {
         case Ok(value: _): { return false; }
@@ -114,17 +123,17 @@ fn void movingCases(ref Run run) {
     // ---- density and mass ----------------------------------------------------------------------------------------
     {
         Shape c = cube();
-        float32 d = c.density();
+        float32 d = densityOf(shape: c);
         run.check(name: "moving: a shape's density is Jolt's 1,000 kg/m³ until set", ok: d == 1000.0, why: "it is ${d}");
         bool taken = densityTaken(r: c.setDensity(density: 2500.0));
-        float32 set = c.density();
+        float32 set = densityOf(shape: c);
         run.check(name: "moving: a shape's density reads back as set", ok: taken && set == 2500.0,
             why: "taken: ${taken}; it reads ${set}");
         bool none = densityRefused(r: c.setDensity(density: 0.0));
         bool negative = densityRefused(r: c.setDensity(density: -1.0));
         bool notANumber = densityRefused(r: c.setDensity(density: nan));
         bool endless = densityRefused(r: c.setDensity(density: infinite));
-        float32 kept = c.density();
+        float32 kept = densityOf(shape: c);
         run.check(name: "moving: a density not above 0, or not finite, is refused as ShapeFailed, the shape's kept",
             ok: none && negative && notANumber && endless && kept == 2500.0,
             why: "0: ${none}; -1: ${negative}; NaN: ${notANumber}; infinite: ${endless}; it reads ${kept}");

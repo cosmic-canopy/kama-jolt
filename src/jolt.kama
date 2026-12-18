@@ -26,9 +26,9 @@ type enum PhysicsError implements Error {
     {
         match (this) {
             case SettingsRefused: { return "a physics system cannot be made as these settings ask (PhysicsSettings.valid)"; }
-            case ShapeFailed:     { return "the shape was refused: a size not above its convex radius, a density not above 0, or either not finite"; }
+            case ShapeFailed:     { return "the shape was refused: a size not above its convex radius, a density not above 0, either not finite, a compound of no part, or a density set on a shape that is not convex"; }
             case BodyLimit:       { return "the physics system holds its maxBodies already"; }
-            case MassRefused:     { return "the body's mass was refused: not above 0, or not finite"; }
+            case MassRefused:     { return "the body's mass was refused: not above 0, not finite, or its shape's none (a compound of no part)"; }
         };
     }
 }
