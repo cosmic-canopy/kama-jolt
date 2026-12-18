@@ -29,7 +29,7 @@ and the determinism hash held on every leg ([SPEC.md](SPEC.md)).
 | id | item | why |
 |---|---|---|
 | JOLT-16 | **0.1.1 published**, the moving bodies and the object layers, with the first kama release at its floor, 0.9.1165 (the owner, 2026-12-16) | [where it stands](AGENTS.jolt.md#where-things-stand) |
-| JOLT-3 | **The level's shapes**: cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
+| JOLT-3 | *Claimed: Windows box, 2026-12-17, the compound first, for kyoten's KYR-82 part 5.* **The level's shapes**: cylinder, convex hull, triangle mesh, height field and compound | [detail](ROADMAP_DETAIL.md#shapes) |
 | JOLT-14 | **A motion changed while the program runs**: Jolt's `SetMotionType`, on a body made able to | [detail](ROADMAP_DETAIL.md#motion-changed) |
 
 ## LATER: as programs need them
