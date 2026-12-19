@@ -3,10 +3,15 @@
 // A shape may be made before any system, so each constructor starts Jolt (joltc's JPH_Init does nothing the second
 // time): without its allocator, Jolt's first `new` crashes.
 //
-// DENSITY. A convex shape (a box, a sphere, a capsule) has a density, Jolt's 1,000 kg/m³ until set
+// DENSITY. A convex shape (a box, a sphere, a capsule, a convex hull) has a density, Jolt's 1,000 kg/m³ until set
 // (ConvexShape::SetDensity), from which a body that moves takes its mass and inertia when it is made. A body keeps what it
 // was made with, so a density set later changes only the bodies made after. A shape of parts (a compound, an offset
 // shape) has none of its own: each part weighs by its own.
+//
+// MESHES. A shape made from a mesh's points under Jolt's names: a `ConvexHullShape`, the hull of a cloud of points, for a
+// body that moves, and a `MeshShape`, a body's triangles, for a static body, having no volume to weigh. Jolt's mesh
+// settings read each triangle's vertices as they are made, before any check of an index, so what would make them read
+// past the vertices is refused here first.
 //
 // COMPOUNDS. Several shapes made one, each placed and turned within it, under Jolt's names: a `StaticCompoundShape`
 // from a `StaticCompoundShapeSettings`, made whole and fastest to query, and a `MutableCompoundShape` from a
@@ -16,6 +21,8 @@
 
 import {
     std::math::F32Vec3,
+    std::collections::ConstView,
+    std::collections::DynamicArray,
     PhysicsError,
     PhysicsSystem,
     jolt::native::JPH_Vec3,
@@ -38,6 +45,11 @@ import {
     jolt::native::JPH_RotatedTranslatedShape_Create,
     jolt::native::JPH_EmptyShapeSettings_Create,
     jolt::native::JPH_EmptyShapeSettings_CreateShape,
+    jolt::native::JPH_IndexedTriangle,
+    jolt::native::JPH_ConvexHullShapeSettings_Create,
+    jolt::native::JPH_ConvexHullShapeSettings_CreateShape,
+    jolt::native::JPH_MeshShapeSettings_Create2,
+    jolt::native::JPH_MeshShapeSettings_CreateShape,
     std::math::F32Quat,
 };
 
@@ -88,6 +100,84 @@ type resource Shape {
             return Result::Err(error: PhysicsError::ShapeFailed);
         }
         this.handle = JPH_CapsuleShape_Create(halfHeightOfCylinder: halfHeightOfCylinder, radius: radius);
+    }
+
+    // Jolt's ConvexHullShape: the convex hull of `points`, about the origin they are given about, rounded by up to Jolt's
+    // default convex radius, 0.05 m, less where the hull is too small for it. Refused as `ShapeFailed` for a point that is
+    // not finite, before Jolt sees it, and as Jolt refuses it: fewer than three points, points on one line, or a hull it
+    // cannot build within its tolerance. A hull is convex: its density is Jolt's 1,000 kg/m³ until set, and a body that
+    // moves weighs the hull's own volume, never its bounds'.
+    public unsafe ctor Result<Shape, PhysicsError> convexHull(ConstView<F32Vec3> points)
+    {
+        bool started = JPH_Init();
+        Optional<uint32> counted = try cast<uint32>(points.length());
+        uint32 count = 0;
+        match (counted) {
+            case Some(value: n): { count = n; }
+            case None: { return Result::Err(error: PhysicsError::ShapeFailed); }
+        };
+        DynamicArray<JPH_Vec3> held = DynamicArray.empty();
+        isize i = 0;
+        while (i < points.length()) {
+            F32Vec3 p = points[i];
+            if (!finite(v: p)) { return Result::Err(error: PhysicsError::ShapeFailed); }
+            held.add(item: JPH_Vec3.of(x: p.x, y: p.y, z: p.z));
+            i = i + 1;
+        }
+        UnsafePtr settings = JPH_ConvexHullShapeSettings_Create(points: held.dataPtr(), pointsCount: count,
+            maxConvexRadius: CONVEX_RADIUS);
+        UnsafePtr made = JPH_ConvexHullShapeSettings_CreateShape(settings: settings);
+        JPH_ShapeSettings_Destroy(settings: settings);
+        if (made == null) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        this.handle = made;
+    }
+
+    // Jolt's MeshShape, for a static body: triangles, each three of `indices` naming three of `vertices`, wound
+    // counter-clockwise seen from the front, as Jolt asks and glTF winds a front face. Refused as `ShapeFailed` before
+    // Jolt sees it for indices not three to a triangle, an index past the vertices, or a vertex that is not finite; then
+    // Jolt drops each degenerate or repeated triangle, and refuses a mesh with none left, or too big for its sub shape
+    // ids. A mesh has no volume, so no density and no mass: a body that moves cannot take it (`PhysicsSystem.addBody`,
+    // `setShape`), as Jolt cannot weigh it.
+    public unsafe ctor Result<Shape, PhysicsError> mesh(ConstView<F32Vec3> vertices, ConstView<uint32> indices)
+    {
+        bool started = JPH_Init();
+        if (indices.length() % 3 != 0) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        Optional<uint32> verticesCounted = try cast<uint32>(vertices.length());
+        Optional<uint32> trianglesCounted = try cast<uint32>(indices.length() / 3);
+        uint32 vertexCount = 0;
+        uint32 triangleCount = 0;
+        match (verticesCounted) {
+            case Some(value: n): { vertexCount = n; }
+            case None: { return Result::Err(error: PhysicsError::ShapeFailed); }
+        };
+        match (trianglesCounted) {
+            case Some(value: n): { triangleCount = n; }
+            case None: { return Result::Err(error: PhysicsError::ShapeFailed); }
+        };
+        DynamicArray<JPH_Vec3> corners = DynamicArray.empty();
+        isize v = 0;
+        while (v < vertices.length()) {
+            F32Vec3 p = vertices[v];
+            if (!finite(v: p)) { return Result::Err(error: PhysicsError::ShapeFailed); }
+            corners.add(item: JPH_Vec3.of(x: p.x, y: p.y, z: p.z));
+            v = v + 1;
+        }
+        DynamicArray<JPH_IndexedTriangle> triangles = DynamicArray.empty();
+        isize t = 0;
+        while (t < indices.length()) {
+            uint32 a = indices[t];
+            uint32 b = indices[t + 1];
+            uint32 c = indices[t + 2];
+            if (a >= vertexCount || b >= vertexCount || c >= vertexCount) { return Result::Err(error: PhysicsError::ShapeFailed); }
+            triangles.add(item: JPH_IndexedTriangle.of(i1: a, i2: b, i3: c, materialIndex: 0, userData: 0));
+            t = t + 3;
+        }
+        UnsafePtr settings = JPH_MeshShapeSettings_Create2(vertices: corners.dataPtr(), verticesCount: vertexCount,
+            triangles: triangles.dataPtr(), triangleCount: triangleCount);
+        UnsafePtr made = JPH_MeshShapeSettings_CreateShape(settings: settings);
+        JPH_ShapeSettings_Destroy(settings: settings);
+        if (made == null) { return Result::Err(error: PhysicsError::ShapeFailed); }
+        this.handle = made;
     }
 
     // Jolt's StaticCompoundShape of the parts `settings` holds, made whole: refused as `ShapeFailed` with no part, as
@@ -154,6 +244,13 @@ type resource Shape {
     unsafe ~Shape() { JPH_Shape_Destroy(shape: this.handle); }
 
     unsafe const fn UnsafePtr raw() { return this.handle; }
+}
+
+// Whether each of a point's coordinates is finite, as `sizeAbove` tells it.
+fn bool finite(F32Vec3 v)
+{
+    F32Vec3 d = v - v;
+    return d.x == 0.0 && d.y == 0.0 && d.z == 0.0;
 }
 
 // Whether a size is above `least` and finite. Infinity minus itself is not a number, as is NaN minus itself, so `d` is 0

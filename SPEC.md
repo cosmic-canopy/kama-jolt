@@ -107,8 +107,17 @@ a shape may be dropped once they are made, and one shape may serve any number.
 | `ctor Result<Shape, PhysicsError> box(F32Vec3 halfExtent)` | a half extent not above 0.05 m on every axis, Jolt's convex radius, or not finite |
 | `ctor Result<Shape, PhysicsError> sphere(float32 radius)` | a radius not above 0, or not finite |
 | `ctor Result<Shape, PhysicsError> capsule(float32 halfHeightOfCylinder, float32 radius)` | either not above 0, or not finite: a capsule of no height is a sphere, which `sphere` makes |
+| `ctor Result<Shape, PhysicsError> convexHull(ConstView<F32Vec3> points)` | a point not finite, before Jolt sees it; and as Jolt refuses it, fewer than three points, points on one line, or a hull it cannot build within its tolerance |
+| `ctor Result<Shape, PhysicsError> mesh(ConstView<F32Vec3> vertices, ConstView<uint32> indices)` | indices not three to a triangle, an index past the vertices, or a vertex not finite, before Jolt sees them; and as Jolt refuses it, no triangle left once it drops each degenerate or repeated one, or a mesh too big for its sub shape ids |
 
 A capsule stands about its centre along Y, its whole height 2 × (`halfHeightOfCylinder` + `radius`).
+
+**A convex hull** is Jolt's `ConvexHullShape`: the hull of `points`, about the origin they are given about, rounded by up
+to Jolt's default convex radius, 0.05 m, less where the hull is too small for it. It is convex, so it has a density,
+and a body that moves weighs the hull's own volume, never its bounds'. **A mesh** is Jolt's `MeshShape`, for a static
+body: each three of `indices` name a triangle's three `vertices`, wound counter-clockwise seen from its front, as Jolt
+asks and glTF winds a front face. It has no volume, so no density and no mass, and a body that moves is refused one as
+`MassRefused` (§ Bodies), as Jolt cannot weigh it.
 
 **Shapes of parts,** each under Jolt's name. Each holds its own reference to each part, so a part may be dropped once
 held.
@@ -126,7 +135,7 @@ compound. The settings are given up to the shape made from them, `Shape.staticCo
 Jolt answers a settings object's first result again. Compounds nest, each level taking one of Jolt's 32 bits of sub
 shape id, and one nested deeper is refused as `ShapeFailed`.
 
-**Density.** A convex shape, a box, a sphere or a capsule, has a density, from which a body that moves takes its mass
+**Density.** A convex shape, a box, a sphere, a capsule or a convex hull, has a density, from which a body that moves takes its mass
 and inertia when it is made: Jolt's 1,000 kg/m³ until set. `fn Result<Unit, PhysicsError> setDensity(float32 density)`
 sets it, in kg/m³, and refuses one not above 0, or not finite, or a shape not convex, as `ShapeFailed`, the shape's
 own kept; `density()` reads it back, `None` for a shape not convex. A shape of parts weighs by each part's own. A body
@@ -142,8 +151,8 @@ keeps what it was made with, so a density set later changes only the bodies made
 - **Mass.** With no `mass`, a body that moves takes the mass and inertia its shape's volume and density give it, Jolt's
   `CalculateMassAndInertia`. A `mass` given, in kilograms, takes the place of that one, the shape's inertia scaled to
   it, Jolt's `CalculateInertia`; `addBody` refuses one not above 0, or not finite, as `MassRefused`, and makes nothing.
-  It refuses a body that moves of a shape with no mass, a mutable compound of no part, the same way, given a mass or
-  not, as Jolt refuses it. A static body has no mass, and Jolt reads none.
+  It refuses a body that moves of a shape with no mass, a mutable compound of no part or a mesh, the same way, given a
+  mass or not, as Jolt refuses it. A static body has no mass, and Jolt reads none.
 - **`removeBody(BodyId body)`** removes and frees it. Its id names nothing after: a later body in its slot carries a
   new sequence number, so its id differs.
 - **Read back, as of the last step:** `position`, `rotation`, `linearVelocity`, `angularVelocity`, `isActive` (a moving

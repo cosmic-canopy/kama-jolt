@@ -33,6 +33,12 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Shape.rotatedTranslated`, a shape moved and turned, and `Shape.empty`, colliding with nothing.
 - `PhysicsSystem.setShape(body, shape, updateMassProperties)`, Jolt's `SetShape`: a body given another shape, its
   position and rotation kept, a body that moves woken, its mass the new shape's when updated.
+- `Shape.convexHull(points)` and `Shape.mesh(vertices, indices)` (JOLT-3), Jolt's `ConvexHullShape` and `MeshShape`:
+  a hull of a cloud of points, convex, weighing its own volume; and a mesh of triangles, three indices each, wound
+  counter-clockwise seen from the front, for a static body. A point or vertex not finite, indices not three to a
+  triangle and an index past the vertices refused as `ShapeFailed` before Jolt sees them, and so is what Jolt refuses:
+  a hull of fewer than three points or of points on one line, and a mesh with no triangle left once Jolt drops each
+  degenerate or repeated one. A body that moves of a mesh is refused as `MassRefused`.
 
 ### Changed
 

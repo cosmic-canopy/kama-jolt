@@ -1,0 +1,319 @@
+// Shapes made from a mesh's points: Jolt's ConvexHullShape, the hull of a cloud of points, for a body that moves, and
+// its MeshShape, a body's triangles, for a static body (kyoten's physics.md § Decided, 2026-12-19). Most cases weigh a
+// body by the speed 1,000 N·s gives it, drop one onto another and read where it rests, or cast a ray straight down.
+
+import {
+    std::math::F32Vec3,
+    std::math::F32Quat,
+    std::collections::DynamicArray,
+    jolt::PhysicsSystem,
+    jolt::PhysicsSettings,
+    jolt::PhysicsError,
+    jolt::Layers,
+    jolt::Shape,
+    jolt::BodyId,
+    jolt::BodyCreationSettings,
+    jolt::MotionType,
+    jolt::StepReport,
+    jolt::QueryFilter,
+    jolt::RayHit,
+    Run,
+    makeSystem,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+    near,
+};
+
+export { meshCases };
+
+comptime float32 STEP = 1.0 / 60.0;
+// What a ray that met nothing reads as, below anything a case builds.
+comptime float32 MISSED = -100.0;
+
+fn PhysicsSystem weightless() {
+    PhysicsSettings s = PhysicsSettings.defaults();
+    s.gravity = F32Vec3.zero();
+    Layers layers = Layers.movingAndStatic();
+    return makeSystem(settings: s, layers: layers);
+}
+
+fn PhysicsSystem falling() {
+    Layers layers = Layers.movingAndStatic();
+    return makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+}
+
+fn void steps(ref PhysicsSystem system, int32 n) {
+    for (int32 i = 0; i < n; i = i + 1) { StepReport r = system.step(deltaTime: STEP, collisionSteps: 1); }
+}
+
+fn F32Vec3 at(float32 x, float32 y, float32 z) { return F32Vec3.of(x: x, y: y, z: z); }
+
+// The eight corners of a cube of half extent `h` about the origin.
+fn DynamicArray<F32Vec3> corners(float32 h) {
+    DynamicArray<F32Vec3> p = DynamicArray.empty();
+    p.add(item: at(x: -h, y: -h, z: -h)); p.add(item: at(x: h, y: -h, z: -h));
+    p.add(item: at(x: h, y: -h, z: h));   p.add(item: at(x: -h, y: -h, z: h));
+    p.add(item: at(x: -h, y: h, z: -h));  p.add(item: at(x: h, y: h, z: -h));
+    p.add(item: at(x: h, y: h, z: h));    p.add(item: at(x: -h, y: h, z: h));
+    return give p;
+}
+
+fn Shape hullOf(const ref DynamicArray<F32Vec3> points) { return makeShape(r: Shape.convexHull(points: points.view())); }
+
+// A square 10 m a side about the origin, its corners at heights `y0` (x -5) and `y1` (x 5): two triangles, each wound
+// counter-clockwise seen from above, as glTF winds a front face.
+fn DynamicArray<F32Vec3> squareVertices(float32 y0, float32 y1) {
+    DynamicArray<F32Vec3> v = DynamicArray.empty();
+    v.add(item: at(x: -5.0, y: y0, z: -5.0));
+    v.add(item: at(x: -5.0, y: y0, z: 5.0));
+    v.add(item: at(x: 5.0, y: y1, z: 5.0));
+    v.add(item: at(x: 5.0, y: y1, z: -5.0));
+    return give v;
+}
+
+fn DynamicArray<uint32> squareIndices() {
+    DynamicArray<uint32> i = DynamicArray.empty();
+    i.add(item: 0); i.add(item: 1); i.add(item: 2);
+    i.add(item: 0); i.add(item: 2); i.add(item: 3);
+    return give i;
+}
+
+fn Shape meshOf(const ref DynamicArray<F32Vec3> vertices, const ref DynamicArray<uint32> indices) {
+    return makeShape(r: Shape.mesh(vertices: vertices.view(), indices: indices.view()));
+}
+
+fn bool made(Result<Shape, PhysicsError> r) {
+    match (give r) {
+        case Ok(value: s): { return true; }
+        case Err(error: e): { return false; }
+    };
+}
+
+fn bool refused(Result<Shape, PhysicsError> r) {
+    match (give r) {
+        case Ok(value: s): { return false; }
+        case Err(error: e): { return e == PhysicsError::ShapeFailed; }
+    };
+}
+
+fn bool hullRefused(const ref DynamicArray<F32Vec3> points) { return refused(r: Shape.convexHull(points: points.view())); }
+
+fn bool meshRefused(const ref DynamicArray<F32Vec3> vertices, const ref DynamicArray<uint32> indices) {
+    return refused(r: Shape.mesh(vertices: vertices.view(), indices: indices.view()));
+}
+
+// Whether a body of `shape` moving as `motion`, given `mass` if not None, is refused as MassRefused, the system holding
+// as many bodies after as before.
+fn bool bodyRefused(ref PhysicsSystem system, const ref Shape shape, MotionType motion, Optional<float32> mass) {
+    BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.zero(), rotation: F32Quat.identity(),
+        motionType: motion, objectLayer: 1);
+    s.mass = mass;
+    uint32 before = system.bodyCount();
+    Result<BodyId, PhysicsError> r = system.addBody(shape: shape, settings: s);
+    uint32 after = system.bodyCount();
+    match (r) {
+        case Ok(value: b): { return false; }
+        case Err(error: e): { return e == PhysicsError::MassRefused && after == before; }
+    };
+}
+
+fn float32 densityOf(const ref Shape shape) {
+    Optional<float32> d = shape.density();
+    match (d) {
+        case Some(value: v): { return v; }
+        case None: { return -1.0; }
+    };
+}
+
+// Where a ray straight down through (x, z) first meets a body, its height; MISSED if it meets none.
+fn float32 downAt(const ref PhysicsSystem system, float32 x, float32 z) {
+    QueryFilter all = QueryFilter.asLayer(objectLayer: 1);
+    Optional<RayHit> hit = system.castRay(origin: at(x: x, y: 10.0, z: z), direction: at(x: 0.0, y: -20.0, z: 0.0),
+        filter: all);
+    match (hit) {
+        case Some(value: h): { return h.point.y; }
+        case None: { return MISSED; }
+    };
+}
+
+// The speed on X that 1,000 N·s gives `body` at once.
+fn float32 pushed(ref PhysicsSystem system, BodyId body) {
+    system.addImpulse(body: body, impulse: at(x: 1000.0, y: 0.0, z: 0.0));
+    F32Vec3 v = system.linearVelocity(body: body);
+    return v.x;
+}
+
+fn void meshCases(ref Run run) {
+    // ---- convex hulls ----------------------------------------------------------------------------------------------
+    {
+        DynamicArray<F32Vec3> box = corners(h: 1.0);
+        Result<Shape, PhysicsError> r = Shape.convexHull(points: box.view());
+        run.check(name: "hull: the convex hull of a cube's eight corners is made", ok: made(r: give r), why: "it was refused");
+        Shape hull = hullOf(points: box);
+        float32 d = densityOf(shape: hull);
+        run.check(name: "hull: a hull is convex, of Jolt's 1,000 kg/m³ until set", ok: near(a: d, b: 1000.0, within: 0.001),
+            why: "its density is ${d}");
+    }
+    {
+        // A 2 m cube of 500 kg/m³: 8 m³, 4,000 kg, so 1,000 N·s moves it 0.25 m/s.
+        DynamicArray<F32Vec3> box = corners(h: 1.0);
+        Shape hull = hullOf(points: box);
+        bool dense = hull.setDensity(density: 500.0).isOk();
+        PhysicsSystem system = weightless();
+        BodyId b = addBody(system: ref system, shape: hull, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        float32 v = pushed(system: ref system, body: b);
+        run.check(name: "hull: a body's mass is its hull's volume times its density: a 2 m cube's corners of 500 kg/m³ weigh 4,000 kg",
+            ok: dense && near(a: v, b: 0.25, within: 0.0005), why: "1,000 N·s moved it ${v} m/s");
+    }
+    {
+        // A tetrahedron's four points weigh their own volume, not their bounding box's: of 6,000 kg/m³ and 1 m legs,
+        // 1/6 m³ and 1,000 kg, where its bounding box would weigh 6,000 kg.
+        DynamicArray<F32Vec3> four = DynamicArray.empty();
+        four.add(item: at(x: 0.0, y: 0.0, z: 0.0)); four.add(item: at(x: 1.0, y: 0.0, z: 0.0));
+        four.add(item: at(x: 0.0, y: 1.0, z: 0.0)); four.add(item: at(x: 0.0, y: 0.0, z: 1.0));
+        Shape hull = hullOf(points: four);
+        bool dense = hull.setDensity(density: 6000.0).isOk();
+        PhysicsSystem system = weightless();
+        BodyId b = addBody(system: ref system, shape: hull, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        float32 v = pushed(system: ref system, body: b);
+        run.check(name: "hull: a tetrahedron weighs its own volume, 1/6 m³ of 6,000 kg/m³ 1,000 kg, never its bounding box's",
+            ok: dense && near(a: v, b: 1.0, within: 0.002), why: "1,000 N·s moved it ${v} m/s");
+    }
+    {
+        // Dropped from 3 m onto a static floor whose top is at 0, a 2 m cube's hull rests with its centre 1 m up.
+        PhysicsSystem system = falling();
+        Shape floorShape = makeShape(r: Shape.box(halfExtent: at(x: 10.0, y: 0.5, z: 10.0)));
+        BodyId floorBody = addBody(system: ref system, shape: floorShape, settings: staticAt(position: at(x: 0.0, y: -0.5, z: 0.0), layer: 0));
+        DynamicArray<F32Vec3> box = corners(h: 1.0);
+        Shape hull = hullOf(points: box);
+        BodyId b = addBody(system: ref system, shape: hull, settings: dynamicAt(position: at(x: 0.0, y: 3.0, z: 0.0), layer: 1));
+        steps(system: ref system, n: 180);
+        F32Vec3 rest = system.position(body: b);
+        run.check(name: "hull: a hull dropped onto a floor rests on its lowest points", ok: near(a: rest.y, b: 1.0, within: 0.02),
+            why: "its centre rests at y ${rest.y}");
+    }
+    {
+        DynamicArray<F32Vec3> none = DynamicArray.empty();
+        run.check(name: "hull: a hull of no point is refused as ShapeFailed, as Jolt refuses it", ok: hullRefused(points: none),
+            why: "it was made");
+        DynamicArray<F32Vec3> two = DynamicArray.empty();
+        two.add(item: at(x: 0.0, y: 0.0, z: 0.0)); two.add(item: at(x: 1.0, y: 0.0, z: 0.0));
+        run.check(name: "hull: a hull of two points is refused as ShapeFailed, as Jolt refuses fewer than three",
+            ok: hullRefused(points: two), why: "it was made");
+        DynamicArray<F32Vec3> line = DynamicArray.empty();
+        line.add(item: at(x: 0.0, y: 0.0, z: 0.0)); line.add(item: at(x: 1.0, y: 0.0, z: 0.0));
+        line.add(item: at(x: 2.0, y: 0.0, z: 0.0)); line.add(item: at(x: 3.0, y: 0.0, z: 0.0));
+        run.check(name: "hull: a hull of points on one line is refused as ShapeFailed, as Jolt refuses it",
+            ok: hullRefused(points: line), why: "it was made");
+        float32 zero = 0.0;
+        DynamicArray<F32Vec3> nan = corners(h: 1.0);
+        nan[5] = at(x: zero / zero, y: 1.0, z: 1.0);
+        run.check(name: "hull: a hull of a point that is not a number is refused as ShapeFailed, before Jolt sees it",
+            ok: hullRefused(points: nan), why: "it was made");
+        DynamicArray<F32Vec3> far = corners(h: 1.0);
+        far[2] = at(x: 1.0, y: 1.0 / zero, z: 1.0);
+        run.check(name: "hull: a hull of a point that is infinite is refused as ShapeFailed, before Jolt sees it",
+            ok: hullRefused(points: far), why: "it was made");
+    }
+
+    // ---- meshes ----------------------------------------------------------------------------------------------------
+    {
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 0.0);
+        DynamicArray<uint32> i = squareIndices();
+        Result<Shape, PhysicsError> r = Shape.mesh(vertices: v.view(), indices: i.view());
+        run.check(name: "mesh: a square of two triangles is made", ok: made(r: give r), why: "it was refused");
+        Shape square = meshOf(vertices: v, indices: i);
+        float32 d = densityOf(shape: square);
+        Result<Unit, PhysicsError> dense = square.setDensity(density: 500.0);
+        run.check(name: "mesh: a mesh is not convex, so it has no density and is refused one",
+            ok: d == -1.0 && dense.isErr(), why: "its density is ${d}");
+    }
+    {
+        // A ramp: x -5 at height 0 to x 5 at height 5, so a ray down through x 2 meets it at 3.5, wherever along Z.
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 5.0);
+        DynamicArray<uint32> i = squareIndices();
+        Shape ramp = meshOf(vertices: v, indices: i);
+        BodyId b = addBody(system: ref system, shape: ramp, settings: staticAt(position: at(x: 0.0, y: 1.0, z: 0.0), layer: 0));
+        float32 first = downAt(system: system, x: 2.0, z: -3.0);
+        float32 second = downAt(system: system, x: -4.0, z: 4.0);
+        float32 beside = downAt(system: system, x: 6.0, z: 0.0);
+        run.check(name: "mesh: a ray down meets a static mesh where its triangles are, placed with its body",
+            ok: near(a: first, b: 4.5, within: 0.001) && near(a: second, b: 1.5, within: 0.001) && beside == MISSED,
+            why: "it met it at ${first} and ${second}, and beside it at ${beside}");
+    }
+    {
+        // A sphere of 0.5 m dropped from 3 m onto a flat mesh at height 0 rests with its centre 0.5 m up, sunk no more
+        // than Jolt's penetration slop, 0.02 m (PhysicsSettings::mPenetrationSlop), which it leaves a resting contact.
+        PhysicsSystem system = falling();
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 0.0);
+        DynamicArray<uint32> i = squareIndices();
+        Shape floorMesh = meshOf(vertices: v, indices: i);
+        BodyId floorBody = addBody(system: ref system, shape: floorMesh, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        BodyId b = addBody(system: ref system, shape: ball, settings: dynamicAt(position: at(x: 1.0, y: 3.0, z: -1.0), layer: 1));
+        steps(system: ref system, n: 180);
+        F32Vec3 rest = system.position(body: b);
+        run.check(name: "mesh: a sphere dropped onto a static mesh rests on it", ok: near(a: rest.y, b: 0.49, within: 0.011),
+            why: "its centre rests at y ${rest.y}");
+    }
+    {
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 0.0);
+        DynamicArray<uint32> i = squareIndices();
+        Shape square = meshOf(vertices: v, indices: i);
+        run.check(name: "mesh: a dynamic body of a mesh is refused as MassRefused, a mesh having no mass, as Jolt refuses it",
+            ok: bodyRefused(system: ref system, shape: square, motion: MotionType::Dynamic, mass: Optional::None),
+            why: "it was made");
+        run.check(name: "mesh: a kinematic body of a mesh is refused as MassRefused, as Jolt refuses it",
+            ok: bodyRefused(system: ref system, shape: square, motion: MotionType::Kinematic, mass: Optional::None),
+            why: "it was made");
+        run.check(name: "mesh: a dynamic body of a mesh given a mass is still refused as MassRefused, its inertia unknown",
+            ok: bodyRefused(system: ref system, shape: square, motion: MotionType::Dynamic, mass: Optional::Some(value: 10.0)),
+            why: "it was made");
+    }
+    {
+        // A triangle repeated and one with two corners at one vertex are dropped, as Jolt's MeshShapeSettings drops
+        // them, and the square made of the rest.
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 0.0);
+        DynamicArray<uint32> i = squareIndices();
+        i.add(item: 0); i.add(item: 1); i.add(item: 2);
+        i.add(item: 3); i.add(item: 3); i.add(item: 1);
+        Shape square = meshOf(vertices: v, indices: i);
+        BodyId b = addBody(system: ref system, shape: square, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        float32 met = downAt(system: system, x: 2.0, z: 2.0);
+        run.check(name: "mesh: a repeated triangle and a degenerate one are dropped, as Jolt drops them, and the rest made",
+            ok: near(a: met, b: 0.0, within: 0.001), why: "a ray down met it at ${met}");
+    }
+    {
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 0.0);
+        DynamicArray<uint32> none = DynamicArray.empty();
+        run.check(name: "mesh: a mesh of no triangle is refused as ShapeFailed, as Jolt refuses it",
+            ok: meshRefused(vertices: v, indices: none), why: "it was made");
+        DynamicArray<uint32> four = squareIndices();
+        four.add(item: 1);
+        run.check(name: "mesh: indices not three to a triangle are refused as ShapeFailed",
+            ok: meshRefused(vertices: v, indices: four), why: "it was made");
+        DynamicArray<uint32> past = squareIndices();
+        past[5] = 4;
+        run.check(name: "mesh: an index past the vertices is refused as ShapeFailed, before Jolt reads it",
+            ok: meshRefused(vertices: v, indices: past), why: "it was made");
+        DynamicArray<uint32> flat = DynamicArray.empty();
+        flat.add(item: 0); flat.add(item: 0); flat.add(item: 1);
+        run.check(name: "mesh: a mesh of degenerate triangles alone is refused as ShapeFailed, Jolt dropping each and refusing none",
+            ok: meshRefused(vertices: v, indices: flat), why: "it was made");
+        float32 zero = 0.0;
+        DynamicArray<F32Vec3> nan = squareVertices(y0: 0.0, y1: 0.0);
+        nan[3] = at(x: 5.0, y: zero / zero, z: -5.0);
+        DynamicArray<uint32> i = squareIndices();
+        run.check(name: "mesh: a vertex that is not a number is refused as ShapeFailed, before Jolt sees it",
+            ok: meshRefused(vertices: nan, indices: i), why: "it was made");
+        DynamicArray<F32Vec3> far = squareVertices(y0: 0.0, y1: 0.0);
+        far[0] = at(x: -1.0 / zero, y: 0.0, z: -5.0);
+        run.check(name: "mesh: a vertex that is infinite is refused as ShapeFailed, before Jolt sees it",
+            ok: meshRefused(vertices: far, indices: i), why: "it was made");
+    }
+}

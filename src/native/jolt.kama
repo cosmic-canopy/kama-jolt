@@ -27,6 +27,8 @@ export {
     JPH_StaticCompoundShapeSettings_Create, JPH_StaticCompoundShape_Create,
     JPH_MutableCompoundShapeSettings_Create, JPH_MutableCompoundShape_Create, JPH_RotatedTranslatedShape_Create,
     JPH_EmptyShapeSettings_Create, JPH_EmptyShapeSettings_CreateShape, JPH_BodyInterface_SetShape,
+    JPH_IndexedTriangle, JPH_ConvexHullShapeSettings_Create, JPH_ConvexHullShapeSettings_CreateShape,
+    JPH_MeshShapeSettings_Create2, JPH_MeshShapeSettings_CreateShape,
     JPH_BodyCreationSettings_Create3, JPH_BodyCreationSettings_Destroy,
     JPH_BodyCreationSettings_SetFriction, JPH_BodyCreationSettings_SetRestitution,
     JPH_BodyInterface_CreateAndAddBody, JPH_BodyInterface_RemoveAndDestroyBody,
@@ -88,6 +90,17 @@ type extern value JPH_Vec3 {
     public float32 x;
     public float32 y;
     public float32 z;
+}
+
+// A mesh's triangle: three indices into its vertices, counter-clockwise seen from its front, its material and its
+// user data, which the package leaves 0.
+@generate(of, zero)
+type extern value JPH_IndexedTriangle {
+    public uint32 i1;
+    public uint32 i2;
+    public uint32 i3;
+    public uint32 materialIndex;
+    public uint32 userData;
 }
 
 @generate(of, zero)
@@ -240,6 +253,10 @@ extern fn UnsafePtr JPH_MutableCompoundShape_Create(UnsafeConstPtr settings);
 extern fn UnsafePtr JPH_RotatedTranslatedShape_Create(UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr shape);
 extern fn UnsafePtr JPH_EmptyShapeSettings_Create(UnsafeConstPtr<JPH_Vec3> centerOfMass);
 extern fn UnsafePtr JPH_EmptyShapeSettings_CreateShape(UnsafeConstPtr settings);
+extern fn UnsafePtr JPH_ConvexHullShapeSettings_Create(UnsafeConstPtr<JPH_Vec3> points, uint32 pointsCount, float32 maxConvexRadius);
+extern fn UnsafePtr JPH_ConvexHullShapeSettings_CreateShape(UnsafeConstPtr settings);
+extern fn UnsafePtr JPH_MeshShapeSettings_Create2(UnsafeConstPtr<JPH_Vec3> vertices, uint32 verticesCount, UnsafeConstPtr<JPH_IndexedTriangle> triangles, uint32 triangleCount);
+extern fn UnsafePtr JPH_MeshShapeSettings_CreateShape(UnsafeConstPtr settings);
 
 extern fn UnsafePtr JPH_BodyCreationSettings_Create3(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, JPH_MotionType motionType, uint32 objectLayer);
 extern fn void JPH_BodyCreationSettings_Destroy(UnsafePtr settings);

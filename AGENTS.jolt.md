@@ -102,9 +102,26 @@ unturned moved the hash, and every other mutation failed the case written for it
 convex hull, the triangle mesh, the height field, a scaled shape, a box's convex radius below 0.05 m, and a mutable
 compound changed in place.
 
+**JOLT-3's convex hull and triangle mesh are built (2026-12-19, the Windows box, on kyoten's pin 0.9.1165), for
+kyoten's KYR-10, a collider made from a glTF model's mesh** ([SPEC.md](SPEC.md) § Shapes): `Shape.convexHull(points)`,
+Jolt's `ConvexHullShape`, and `Shape.mesh(vertices, indices)`, its `MeshShape`. A point or vertex not finite, indices
+not three to a triangle and an index past the vertices are refused before Jolt sees them, since Jolt's mesh settings
+read each triangle's vertices as they are made, before any check of an index. 24 new cases, every value worked by
+hand: those that make a hull or a mesh were red first against constructors that refused everything, and the eleven
+refusals, which those constructors passed, are proved by mutation after the push. One, a sphere resting on a mesh,
+first expected its centre 0.5 m up within 0.02 m, and found Jolt leaves a resting contact sunk by its penetration slop
+(§ Settled). The determinism scene gains a static ramp of two triangles, a rock, the convex hull of nine points,
+dropped turned onto it, and a ray down through the ramp, its `SCENE_HASH` re-recorded as 904791984008120992 on Windows,
+held at 1, 4 and the default worker threads. On Windows 303 cases natively and 302 on wasm, each debug and
+release, none failed, and the 22 misuses each ended by its panic on every leg. Left in the row: the cylinder, the
+height field, a scaled shape, a box's convex radius below 0.05 m, and a mutable compound changed in place; and, now
+that the package makes a mesh, cases for a character's back-face mode, enhanced internal edge removal and hit
+reduction, whose mutations were shown equivalent while it made none (§ Settled).
+
 **0.1.1 is ready to publish, at the owner's word (2026-12-16, kyoten's eighty-fifth session), and waits for a kama
-release at its floor** (JOLT-16): the moving bodies and the object layers, and JOLT-3's compound since 2026-12-18, from
-`main`, published from the Mac as 0.1.0 was. Its floor is 0.9.1165, kyoten's pin, and the first kama it builds on is 0.9.1162, whose `BitSet` keys the layers'
+release at its floor** (JOLT-16): the moving bodies and the object layers, JOLT-3's compound since 2026-12-18, and its
+convex hull and triangle mesh since 2026-12-19, from `main`, published from the Mac as 0.1.0 was. Its floor is
+0.9.1165, kyoten's pin, and the first kama it builds on is 0.9.1162, whose `BitSet` keys the layers'
 map (KR-537). The newest kama release is 0.9.1126. The registry's index does not carry a package's floor yet, so a
 `^0.1.0` resolved on a released compiler would pick 0.1.1 and be refused at install (kama's `docs/packages.md`, *What
 compiler a package needs*): 0.1.1 is published with the first kama release at 0.9.1165 or later, as 0.1.0 was with
@@ -370,6 +387,9 @@ build that tested every layer at each query took 20,000 rays over one group 25.8
 - **The empty shape sleeps even spinning:** Jolt gauges sleep by how far points on a body's bounds move
   (`Body::UpdateSleepStateInternal`), and the empty shape's bounds have no extent, so a body of one sleeps after Jolt's
   0.5 s. A body is on the empty shape only until its shapes join it, at load in kyoten's case.
+- **A body resting on another sinks into it by Jolt's penetration slop,** 0.02 m (`PhysicsSettings::mPenetrationSlop`),
+  which Jolt leaves a resting contact rather than push it out each step: a sphere of 0.5 m on a mesh rests with its
+  centre at 0.48 m. A case reading where a body rests allows for it.
 - **Mutations a test cannot notice, shown equivalent:** which broad-phase layer an object layer is sorted into, and
   `optimizeBroadPhase`. Both shape only the broad phase's trees: Jolt starts every object layer in broad-phase layer 0,
   and the object-layer pair filter decides every pair, so the steps and the hash are the same. For queries, likewise:
@@ -377,7 +397,8 @@ build that tested every layer at each query took 20,000 rays over one group 25.8
   keeping a layer twice, which changes no answer, only the set's size; and the depth the seam writes for a ray, which
   `castRay` never reads. For characters: a
   character's back-face mode and enhanced internal edge removal, and its hit reduction's angle, matter only against a
-  triangle mesh or a height field, which the package cannot make yet: Jolt reduces a character's hits only past
+  triangle mesh or a height field, which the package could not make until 2026-12-19, when the triangle mesh came, so
+  cases against a mesh can hold them now (§ Where things stand): Jolt reduces a character's hits only past
   `maxNumHits` on one body. And the order in which a dropped system frees its crowd and itself: the crowd holds its
   characters' pointers alone and frees only its list. For object layers: every layer meeting every tree, which walks
   trees a layer's bodies cannot meet, the pair filter refusing each pair found there, so only the cost changes.

@@ -40,11 +40,11 @@ import {
 
 export { determinismCases };
 
-// Recorded on Windows natively, debug, on 2026-12-18, when JOLT-3's compounds joined the scene: a static step of two
-// boxes, an L of two dropped onto it, and a cube reshaped into a tower of two, its mass updated, with a ray down through
-// each of the step and the tower. Before it, 15389305762232988655 from 2026-12-14, when JOLT-13's moving bodies joined
-// it, and 7629672648007984468 from 2026-12-05, when the scene's queries joined its hash.
-comptime uint64 SCENE_HASH = 4258141562291352035;
+// Recorded on Windows natively, debug, on 2026-12-19, when JOLT-3's hull and mesh joined the scene: a static ramp of two
+// triangles, a rock, the convex hull of nine points, dropped turned onto it, and a ray down through the ramp. Before it,
+// 4258141562291352035 from 2026-12-18, when JOLT-3's compounds joined it, 15389305762232988655 from 2026-12-14, when
+// JOLT-13's moving bodies joined it, and 7629672648007984468 from 2026-12-05, when the scene's queries joined its hash.
+comptime uint64 SCENE_HASH = 904791984008120992;
 comptime int32 SCENE_STEPS = 240;
 
 type value Fnv {
@@ -68,7 +68,9 @@ type value Fnv {
 // 50 kg, pushed by an impulse at a point, then by a force and a torque for half a second; and the first of the dropped
 // spheres, set back above the pyramid once to fall again. Since JOLT-3, bodies of several shapes: a static step of a
 // slab and a cube, an L of a cube and a plank dropped turned onto it, and a cube reshaped where it stands into a leaning
-// tower of two at step 100, its mass updated (`moveScene`). Then rays and swept shapes cast through what is left
+// tower of two at step 100, its mass updated (`moveScene`). Since JOLT-3's hull and mesh, a static ramp of two
+// triangles, and a rock, the convex hull of nine points, dropped turned onto it to roll down. Then rays and swept
+// shapes cast through what is left
 // (`hashQueries`). `walkerX` is where the one with an inner body ends, and `queryHits` how many of the queries met a body.
 fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     PhysicsSettings settings = PhysicsSettings.defaults();
@@ -119,6 +121,16 @@ fn uint64 sceneHash(int32 threads, ref float32 walkerX, ref int32 queryHits) {
     BodyId reshaped = addBody(system: ref system, shape: cube, settings: dynamicAt(position: F32Vec3.of(x: -2.5, y: 0.5, z: 2.5), layer: 1));
     bodies.add(item: reshaped);
     Shape tower = makeShape(r: Shape.mutableCompound(settings: towerParts()));
+    DynamicArray<F32Vec3> rampCorners = rampVertices();
+    DynamicArray<uint32> rampTriangles = rampIndices();
+    Shape rampShape = makeShape(r: Shape.mesh(vertices: rampCorners.view(), indices: rampTriangles.view()));
+    bodies.add(item: addBody(system: ref system, shape: rampShape, settings: staticAt(position: F32Vec3.of(x: 7.0, y: 0.0, z: 7.0), layer: 0)));
+    DynamicArray<F32Vec3> rockPoints = rockCloud();
+    Shape rock = makeShape(r: Shape.convexHull(points: rockPoints.view()));
+    BodyCreationSettings rolled = BodyCreationSettings.of(position: F32Vec3.of(x: 7.8, y: 4.0, z: 7.1),
+        rotation: F32Quat.fromAxisAngle(axis: F32Vec3.of(x: 0.8, y: 0.0, z: 0.6), rad: 0.5), motionType: MotionType::Dynamic,
+        objectLayer: 1);
+    bodies.add(item: addBody(system: ref system, shape: rock, settings: rolled));
     system.optimizeBroadPhase();
 
     for (int32 s = 0; s < SCENE_STEPS; s = s + 1) {
@@ -209,6 +221,39 @@ fn MutableCompoundShapeSettings towerParts() {
     return give parts;
 }
 
+// The scene's ramp: 4 m square about its origin, rising from height 0 at x -2 to 1.5 at x 2, two triangles wound
+// counter-clockwise seen from above.
+fn DynamicArray<F32Vec3> rampVertices() {
+    DynamicArray<F32Vec3> v = DynamicArray.empty();
+    v.add(item: F32Vec3.of(x: -2.0, y: 0.0, z: -2.0));
+    v.add(item: F32Vec3.of(x: -2.0, y: 0.0, z: 2.0));
+    v.add(item: F32Vec3.of(x: 2.0, y: 1.5, z: 2.0));
+    v.add(item: F32Vec3.of(x: 2.0, y: 1.5, z: -2.0));
+    return give v;
+}
+
+fn DynamicArray<uint32> rampIndices() {
+    DynamicArray<uint32> i = DynamicArray.empty();
+    i.add(item: 0); i.add(item: 1); i.add(item: 2);
+    i.add(item: 0); i.add(item: 2); i.add(item: 3);
+    return give i;
+}
+
+// The scene's rock: nine points about its origin, uneven, so its hull rolls unevenly.
+fn DynamicArray<F32Vec3> rockCloud() {
+    DynamicArray<F32Vec3> p = DynamicArray.empty();
+    p.add(item: F32Vec3.of(x: 0.0, y: 0.5, z: 0.0));
+    p.add(item: F32Vec3.of(x: 0.45, y: 0.1, z: 0.1));
+    p.add(item: F32Vec3.of(x: -0.4, y: 0.15, z: 0.2));
+    p.add(item: F32Vec3.of(x: 0.1, y: -0.45, z: 0.05));
+    p.add(item: F32Vec3.of(x: 0.05, y: 0.0, z: 0.5));
+    p.add(item: F32Vec3.of(x: -0.1, y: 0.05, z: -0.45));
+    p.add(item: F32Vec3.of(x: 0.3, y: 0.3, z: -0.3));
+    p.add(item: F32Vec3.of(x: -0.25, y: -0.3, z: -0.2));
+    p.add(item: F32Vec3.of(x: 0.2, y: -0.2, z: 0.35));
+    return give p;
+}
+
 fn bool denseOk(Result<Unit, PhysicsError> r) {
     match (r) {
         case Ok(value: _): { return true; }
@@ -225,7 +270,7 @@ fn void hashCharacter(ref Fnv h, const ref PhysicsSystem system, CharacterId c) 
     h.vec(v: system.characterGroundNormal(character: c));
 }
 
-// Rays down through the fallen pyramid on a grid, through the step and the tower, and along X at two heights, as a layer; a sphere swept down and a
+// Rays down through the fallen pyramid on a grid, through the step, the tower and the ramp, and along X at two heights, as a layer; a sphere swept down and a
 // box swept along X, turned, over a set of layers; each answer hashed, a miss as one word.
 fn int32 hashQueries(ref Fnv h, const ref PhysicsSystem system, const ref Shape ball, const ref Shape cube) {
     int32 hits = 0;
@@ -240,6 +285,8 @@ fn int32 hashQueries(ref Fnv h, const ref PhysicsSystem system, const ref Shape 
     hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: 3.3, y: 12.0, z: -3.2), direction: F32Vec3.of(x: 0.0, y: -13.0, z: 0.0),
         filter: moving));
     hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: -2.3, y: 12.0, z: 2.5), direction: F32Vec3.of(x: 0.0, y: -13.0, z: 0.0),
+        filter: moving));
+    hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: 6.0, y: 12.0, z: 8.5), direction: F32Vec3.of(x: 0.0, y: -13.0, z: 0.0),
         filter: moving));
     hits = hits + hashRay(h: ref h, answer: system.castRay(origin: F32Vec3.of(x: -9.0, y: 0.5, z: 0.0), direction: F32Vec3.of(x: 18.0, y: 0.0, z: 0.0),
         filter: moving));
@@ -325,7 +372,7 @@ fn void determinismCases(ref Run run) {
     // Unhindered, 2.5 m/s for four seconds would take it from x -5 to 5.
     run.check(name: "determinism: the scene's character with an inner body meets what is in its way, short of where it walked to",
         ok: walkerX > -4.0 && walkerX < 4.5, why: "it ended at x ${walkerX}");
-    // Each of the 29 rays down meets the floor at least, and the rest each meet a body in the scene.
-    run.check(name: "determinism: every one of the scene's 33 queries meets a body, so the hash holds what each met",
-        ok: queryHits == 33, why: "${queryHits} met one");
+    // Each of the 30 rays down meets the floor at least, and the rest each meet a body in the scene.
+    run.check(name: "determinism: every one of the scene's 34 queries meets a body, so the hash holds what each met",
+        ok: queryHits == 34, why: "${queryHits} met one");
 }
