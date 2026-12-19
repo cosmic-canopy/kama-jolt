@@ -23,7 +23,7 @@ export {
     JPH_PhysicsSystem_OptimizeBroadPhase, JPH_PhysicsSystem_GetBodyInterface, JPH_PhysicsSystem_SetGravity,
     JPH_PhysicsSystem_GetNumBodies,
     JPH_BoxShape_Create, JPH_SphereShape_Create, JPH_CapsuleShape_Create, JPH_Shape_Destroy,
-    JPH_ShapeType, JPH_Shape_GetType, JPH_ShapeSettings_Destroy, JPH_CompoundShapeSettings_AddShape2,
+    JPH_ShapeType, JPH_Shape_GetType, JPH_Shape_GetSubType, JPH_BodyInterface_GetShape, JPH_ShapeSettings_Destroy, JPH_CompoundShapeSettings_AddShape2,
     JPH_StaticCompoundShapeSettings_Create, JPH_StaticCompoundShape_Create,
     JPH_MutableCompoundShapeSettings_Create, JPH_MutableCompoundShape_Create, JPH_RotatedTranslatedShape_Create,
     JPH_EmptyShapeSettings_Create, JPH_EmptyShapeSettings_CreateShape, JPH_BodyInterface_SetShape,
@@ -244,6 +244,9 @@ extern fn UnsafePtr JPH_SphereShape_Create(float32 radius);
 extern fn UnsafePtr JPH_CapsuleShape_Create(float32 halfHeightOfCylinder, float32 radius);
 extern fn void JPH_Shape_Destroy(UnsafePtr shape);
 extern fn JPH_ShapeType JPH_Shape_GetType(UnsafeConstPtr shape);
+// A JPH_ShapeSubType, which comes back as the int32 it is: joltc's header lists Jolt's sub types up to SoftBody, and Jolt
+// numbers more after them (EShapeSubType), the empty shape among them.
+extern fn int32 JPH_Shape_GetSubType(UnsafeConstPtr shape);
 extern fn void JPH_ShapeSettings_Destroy(UnsafePtr settings);
 extern fn void JPH_CompoundShapeSettings_AddShape2(UnsafePtr settings, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr shape, uint32 userData);
 extern fn UnsafePtr JPH_StaticCompoundShapeSettings_Create();
@@ -273,6 +276,9 @@ extern fn bool JPH_BodyInterface_IsActive(UnsafeConstPtr bodyInterface, uint32 b
 extern fn JPH_MotionType JPH_BodyInterface_GetMotionType(UnsafePtr bodyInterface, uint32 bodyID);
 extern fn uint32 JPH_BodyInterface_GetObjectLayer(UnsafePtr bodyInterface, uint32 bodyId);
 extern fn void JPH_BodyInterface_SetObjectLayer(UnsafePtr bodyInterface, uint32 bodyId, uint32 layer);
+// The body's shape, without a reference of its own (joltc gives Jolt's `GetShape` pointer up), null for a body the
+// system does not hold.
+extern fn UnsafeConstPtr JPH_BodyInterface_GetShape(UnsafePtr bodyInterface, uint32 bodyId);
 extern fn void JPH_BodyInterface_SetShape(UnsafePtr bodyInterface, uint32 bodyId, UnsafeConstPtr shape, bool updateMassProperties, JPH_Activation activationMode);
 // joltc takes a moving body's vectors as `JPH_Vec3*` where it only reads them (its RVec3 is its Vec3 in single
 // precision), so they are `UnsafePtr` here, as the header says.

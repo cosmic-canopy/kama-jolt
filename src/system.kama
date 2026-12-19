@@ -39,6 +39,7 @@ import {
     StepReport,
     Layers,
     Shape,
+    ShapeSubType,
     CharacterId,
     CharacterVirtualSettings,
     ExtendedUpdateSettings,
@@ -89,6 +90,7 @@ import {
     jolt::native::JPH_BodyInterface_GetObjectLayer,
     jolt::native::JPH_BodyInterface_SetObjectLayer,
     jolt::native::JPH_BodyInterface_SetShape,
+    jolt::native::JPH_BodyInterface_GetShape,
     jolt::native::JPH_BodyInterface_MoveKinematic,
     jolt::native::JPH_BodyInterface_SetPositionAndRotation,
     jolt::native::JPH_BodyInterface_SetLinearVelocity,
@@ -365,6 +367,15 @@ type resource PhysicsSystem {
         JPH_BodyInterface_SetShape(bodyInterface: this.bodies, bodyId: body.raw(), shape: shape.raw(),
             updateMassProperties: updateMassProperties, activationMode: JPH_Activation::JPH_Activation_Activate);
         return Result::Ok(value: Unit::Unit);
+    }
+
+    // What `body`'s shape is now, Jolt's `GetShape(body)->GetSubType()`; `None` for a body the system does not hold, which
+    // has no shape.
+    public unsafe const fn Optional<ShapeSubType> shapeSubType(BodyId body)
+    {
+        UnsafeConstPtr shape = JPH_BodyInterface_GetShape(bodyInterface: this.bodies, bodyId: body.raw());
+        if (shape == null) { return Optional::None; }
+        return Optional::Some(value: Shape::subTypeAt(handle: shape));
     }
 
     // The object layer `body` is in; 4294967295, Jolt's invalid layer, for a body the system does not hold.

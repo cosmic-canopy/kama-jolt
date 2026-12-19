@@ -35,6 +35,7 @@ import {
     jolt::native::JPH_ConvexShape_GetDensity,
     jolt::native::JPH_ShapeType,
     jolt::native::JPH_Shape_GetType,
+    jolt::native::JPH_Shape_GetSubType,
     jolt::native::JPH_Quat,
     jolt::native::JPH_ShapeSettings_Destroy,
     jolt::native::JPH_CompoundShapeSettings_AddShape2,
@@ -53,7 +54,7 @@ import {
     std::math::F32Quat,
 };
 
-export { Shape, StaticCompoundShapeSettings, MutableCompoundShapeSettings };
+export { Shape, ShapeSubType, StaticCompoundShapeSettings, MutableCompoundShapeSettings };
 
 // Jolt's default convex radius (JPH_DEFAULT_CONVEX_RADIUS): the rounding a box keeps for its collision tests, so a box's
 // half extent must be above it on every axis.
@@ -67,6 +68,7 @@ type resource Shape {
     friend PhysicsSystem::addCharacterWithInnerBody[raw];
     friend PhysicsSystem::castShape[raw];
     friend PhysicsSystem::setShape[raw];
+    friend PhysicsSystem::shapeSubType[subTypeAt];
     friend StaticCompoundShapeSettings::addShape[raw];
     friend MutableCompoundShapeSettings::addShape[raw];
 
@@ -239,6 +241,27 @@ type resource Shape {
         return Optional::Some(value: JPH_ConvexShape_GetDensity(shape: this.handle));
     }
 
+    // What the shape is, Jolt's `GetSubType`. A static compound of one part is Jolt's simplest shape of it: the part
+    // itself where it is at its origin, unturned, and a shape moved and turned where it is not.
+    public unsafe const fn ShapeSubType subType() { return Shape::subTypeAt(handle: this.handle); }
+
+    // The sub type of the shape at `handle`, as Jolt numbers them (EShapeSubType). One this package makes no shape of is
+    // a broken pin of Jolt, never a program's input, so it panics.
+    static unsafe fn ShapeSubType subTypeAt(UnsafeConstPtr handle)
+    {
+        int32 n = JPH_Shape_GetSubType(shape: handle);
+        if (n == 0) { return ShapeSubType::Sphere; }
+        if (n == 1) { return ShapeSubType::Box; }
+        if (n == 3) { return ShapeSubType::Capsule; }
+        if (n == 6) { return ShapeSubType::ConvexHull; }
+        if (n == 7) { return ShapeSubType::StaticCompound; }
+        if (n == 8) { return ShapeSubType::MutableCompound; }
+        if (n == 9) { return ShapeSubType::RotatedTranslated; }
+        if (n == 12) { return ShapeSubType::Mesh; }
+        if (n == 33) { return ShapeSubType::Empty; }
+        panic(msg: "Shape.subType: Jolt gave a sub type this package makes no shape of");
+    }
+
     unsafe const fn bool isConvex() { return JPH_Shape_GetType(shape: this.handle) == JPH_ShapeType::JPH_ShapeType_Convex; }
 
     unsafe ~Shape() { JPH_Shape_Destroy(shape: this.handle); }
@@ -260,6 +283,12 @@ fn bool sizeAbove(float32 x, float32 least)
     float32 d = x - x;
     return x > least && d == 0.0;
 }
+
+// What a shape is, under Jolt's name for it (EShapeSubType): each kind of shape this package makes, which it names one
+// more of with each it learns to make. Jolt's own list is longer (a cylinder, a height field, a scaled shape, a
+// program's own), so a program matching on one names `case _:` for the kinds to come.
+@nonExhaustive
+type enum ShapeSubType { Sphere, Box, Capsule, ConvexHull, StaticCompound, MutableCompound, RotatedTranslated, Mesh, Empty }
 
 // The parts of a StaticCompoundShape, Jolt's StaticCompoundShapeSettings: each `addShape` places and turns one, and
 // `Shape.staticCompound` is handed them.

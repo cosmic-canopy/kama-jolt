@@ -11,6 +11,7 @@ import {
     jolt::PhysicsError,
     jolt::Layers,
     jolt::Shape,
+    jolt::ShapeSubType,
     jolt::BodyId,
     jolt::BodyCreationSettings,
     jolt::MotionType,
@@ -24,6 +25,8 @@ import {
     staticAt,
     dynamicAt,
     near,
+    subTypeName,
+    readsAs,
 };
 
 export { meshCases };
@@ -339,5 +342,26 @@ fn void meshCases(ref Run run) {
         deep[2] = at(x: 5.0, y: 0.0, z: 1.0 / zero);
         run.check(name: "mesh: a vertex whose z is infinite is refused as ShapeFailed, before Jolt sees it",
             ok: meshRefused(vertices: deep, indices: i), why: "it was made");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> p = corners(h: 0.5);
+        Shape hull = hullOf(points: p);
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 0.0);
+        DynamicArray<uint32> i = squareIndices();
+        Shape ground = meshOf(vertices: v, indices: i);
+        BodyId g = addBody(system: ref system, shape: ground, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        BodyId h = addBody(system: ref system, shape: hull, settings: dynamicAt(position: at(x: 0.0, y: 3.0, z: 0.0), layer: 1));
+        Optional<ShapeSubType> gb = system.shapeSubType(body: g);
+        Optional<ShapeSubType> hb = system.shapeSubType(body: h);
+        string hn = subTypeName(kind: Optional::Some(value: hull.subType()));
+        string gn = subTypeName(kind: Optional::Some(value: ground.subType()));
+        string hbn = subTypeName(kind: hb);
+        string gbn = subTypeName(kind: gb);
+        run.check(name: "subType: a convex hull reads as ConvexHull and a mesh as Mesh, each shape and each body made of one",
+            ok: hull.subType() == ShapeSubType::ConvexHull && ground.subType() == ShapeSubType::Mesh
+                && readsAs(kind: hb, want: ShapeSubType::ConvexHull) && readsAs(kind: gb, want: ShapeSubType::Mesh),
+            why: "the shapes read ${hn} and ${gn}, their bodies ${hbn} and ${gbn}");
     }
 }

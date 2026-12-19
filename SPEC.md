@@ -141,6 +141,11 @@ sets it, in kg/m³, and refuses one not above 0, or not finite, or a shape not c
 own kept; `density()` reads it back, `None` for a shape not convex. A shape of parts weighs by each part's own. A body
 keeps what it was made with, so a density set later changes only the bodies made after.
 
+**What a shape is.** `fn ShapeSubType subType()` is Jolt's `GetSubType`, under Jolt's names: `Sphere`, `Box`,
+`Capsule`, `ConvexHull`, `StaticCompound`, `MutableCompound`, `RotatedTranslated`, `Mesh` or `Empty`. `ShapeSubType`
+names each kind of shape the package makes, one more with each it learns to make, so it is `@nonExhaustive`. A static
+compound of one part reads as what Jolt makes of it: the part, or the part moved and turned.
+
 ## Bodies
 
 - **`fn Result<BodyId, PhysicsError> addBody(const ref Shape shape, BodyCreationSettings settings)`** makes a body and
@@ -165,7 +170,8 @@ keeps what it was made with, so a density set later changes only the bodies made
   mass to the new shape's, and a body that moves is woken. With `updateMassProperties` a body that moves takes the new
   shape's mass and inertia, a `mass` it was given replaced, as Jolt does; without, it keeps its own. It refuses a shape
   with no mass for a body that moves whose mass is to be updated, as `MassRefused`, the body's own shape kept. A body
-  the system does not hold is left alone.
+  the system does not hold is left alone. **`fn Optional<ShapeSubType> shapeSubType(BodyId body)`** reads what a
+  body's shape is now, Jolt's `GetShape(body)->GetSubType()`: `None` for a body the system does not hold.
 - **`setObjectLayer(BodyId body, uint32 objectLayer)`** moves a body to another object layer, Jolt's
   `SetObjectLayer`: from its next step it meets what that layer meets, sorted into that layer's tree. It panics on a
   layer the system does not hold, and leaves a body the system does not hold alone. **`objectLayer(body)`** reads it

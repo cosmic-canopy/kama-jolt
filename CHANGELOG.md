@@ -39,6 +39,10 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   triangle and an index past the vertices refused as `ShapeFailed` before Jolt sees them, and so is what Jolt refuses:
   a hull of fewer than three points or of points on one line, and a mesh with no triangle left once Jolt drops each
   degenerate or repeated one. A body that moves of a mesh is refused as `MassRefused`.
+- `Shape.subType()` and `PhysicsSystem.shapeSubType(body)`, Jolt's `GetSubType` of a shape and of a body's shape now:
+  a `ShapeSubType`, `@nonExhaustive`, naming each kind of shape the package makes, one more with each it learns to
+  make. A body the system does not hold reads `None`. For an inspector, and for kyoten's adapter, whose body of
+  several shapes is Jolt's mutable compound until its next step and its static compound after.
 
 ### Changed
 

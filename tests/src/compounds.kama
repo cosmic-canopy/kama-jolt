@@ -10,6 +10,7 @@ import {
     jolt::PhysicsError,
     jolt::Layers,
     jolt::Shape,
+    jolt::ShapeSubType,
     jolt::StaticCompoundShapeSettings,
     jolt::MutableCompoundShapeSettings,
     jolt::BodyId,
@@ -27,7 +28,7 @@ import {
     near,
 };
 
-export { compoundCases };
+export { compoundCases, subTypeName, readsAs };
 
 comptime float32 STEP = 1.0 / 60.0;
 // What a ray that met nothing reads as, below anything a case builds.
@@ -75,6 +76,35 @@ fn Shape twoCubesMutable(float32 apart) {
         parts.addShape(position: F32Vec3.of(x: apart, y: 0.0, z: 0.0), rotation: F32Quat.identity(), shape: c);
     }
     return makeShape(r: Shape.mutableCompound(settings: give parts));
+}
+
+// What `kind` names, for a verdict's reason.
+fn string subTypeName(Optional<ShapeSubType> kind) {
+    match (kind) {
+        case None: { return "none"; }
+        case Some(value: k): {
+            match (k) {
+                case Sphere: { return "Sphere"; }
+                case Box: { return "Box"; }
+                case Capsule: { return "Capsule"; }
+                case ConvexHull: { return "ConvexHull"; }
+                case StaticCompound: { return "StaticCompound"; }
+                case MutableCompound: { return "MutableCompound"; }
+                case RotatedTranslated: { return "RotatedTranslated"; }
+                case Mesh: { return "Mesh"; }
+                case Empty: { return "Empty"; }
+                case _: { return "another"; }
+            };
+        }
+    };
+}
+
+// Whether `kind` is `want`.
+fn bool readsAs(Optional<ShapeSubType> kind, ShapeSubType want) {
+    match (kind) {
+        case None: { return false; }
+        case Some(value: k): { return k == want; }
+    };
 }
 
 // A mutable compound of no part, which has no mass.
@@ -533,5 +563,83 @@ fn void compoundCases(ref Run run) {
         uint32 count = system.bodyCount();
         run.check(name: "setShape: a body the system does not hold is left alone",
             ok: set && count == 0, why: "taken: ${set}; the system holds ${count}");
+    }
+
+    // ---- what a shape is: Jolt's sub type -------------------------------------------------------------------------------
+    {
+        Shape b = cube();
+        Shape s = makeShape(r: Shape.sphere(radius: 0.5));
+        Shape c = makeShape(r: Shape.capsule(halfHeightOfCylinder: 0.5, radius: 0.25));
+        Shape st = twoCubes(apart: 2.0);
+        Shape mu = twoCubesMutable(apart: 2.0);
+        Shape none = noPart();
+        Shape moved = Shape.rotatedTranslated(position: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), rotation: quarterTurn(), shape: b);
+        Shape nothing = Shape.empty(centerOfMass: F32Vec3.zero());
+        string bn = subTypeName(kind: Optional::Some(value: b.subType()));
+        string sn = subTypeName(kind: Optional::Some(value: s.subType()));
+        string cn = subTypeName(kind: Optional::Some(value: c.subType()));
+        string stn = subTypeName(kind: Optional::Some(value: st.subType()));
+        string mun = subTypeName(kind: Optional::Some(value: mu.subType()));
+        string nonen = subTypeName(kind: Optional::Some(value: none.subType()));
+        string movedn = subTypeName(kind: Optional::Some(value: moved.subType()));
+        string nothingn = subTypeName(kind: Optional::Some(value: nothing.subType()));
+        run.check(name: "subType: each shape reads as what it was made, under Jolt's name: a box, a sphere, a capsule, a static and a mutable compound, a mutable compound of no part, a shape moved and turned, and the empty shape",
+            ok: b.subType() == ShapeSubType::Box && s.subType() == ShapeSubType::Sphere
+                && c.subType() == ShapeSubType::Capsule && st.subType() == ShapeSubType::StaticCompound
+                && mu.subType() == ShapeSubType::MutableCompound && none.subType() == ShapeSubType::MutableCompound
+                && moved.subType() == ShapeSubType::RotatedTranslated && nothing.subType() == ShapeSubType::Empty,
+            why: "they read ${bn}, ${sn}, ${cn}, ${stn}, ${mun}, ${nonen}, ${movedn} and ${nothingn}");
+    }
+
+    {
+        StaticCompoundShapeSettings here = StaticCompoundShapeSettings.make();
+        StaticCompoundShapeSettings there = StaticCompoundShapeSettings.make();
+        {
+            Shape c = cube();
+            here.addShape(position: F32Vec3.zero(), rotation: F32Quat.identity(), shape: c);
+            there.addShape(position: F32Vec3.of(x: 2.0, y: 0.0, z: 0.0), rotation: F32Quat.identity(), shape: c);
+        }
+        Shape atOrigin = makeShape(r: Shape.staticCompound(settings: give here));
+        Shape elsewhere = makeShape(r: Shape.staticCompound(settings: give there));
+        string an = subTypeName(kind: Optional::Some(value: atOrigin.subType()));
+        string en = subTypeName(kind: Optional::Some(value: elsewhere.subType()));
+        run.check(name: "subType: a static compound of one part is Jolt's simplest shape of it: the part itself at its origin, unturned, and a shape moved and turned elsewhere",
+            ok: atOrigin.subType() == ShapeSubType::Box && elsewhere.subType() == ShapeSubType::RotatedTranslated,
+            why: "at its origin it reads ${an}, moved ${en}");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId b = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        Optional<ShapeSubType> first = system.shapeSubType(body: b);
+        Shape mu = twoCubesMutable(apart: 2.0);
+        bool setMutable = taken(r: system.setShape(body: b, shape: mu, updateMassProperties: true));
+        Optional<ShapeSubType> second = system.shapeSubType(body: b);
+        Shape st = twoCubes(apart: 2.0);
+        bool setStatic = taken(r: system.setShape(body: b, shape: st, updateMassProperties: true));
+        Optional<ShapeSubType> third = system.shapeSubType(body: b);
+        string fn1 = subTypeName(kind: first);
+        string fn2 = subTypeName(kind: second);
+        string fn3 = subTypeName(kind: third);
+        run.check(name: "subType: a body's shape reads as the one it was made of, and as each set after: a box, a mutable compound, then a static one",
+            ok: setMutable && setStatic && readsAs(kind: first, want: ShapeSubType::Box)
+                && readsAs(kind: second, want: ShapeSubType::MutableCompound)
+                && readsAs(kind: third, want: ShapeSubType::StaticCompound),
+            why: "taken: ${setMutable}, ${setStatic}; it read ${fn1}, ${fn2}, then ${fn3}");
+    }
+
+    {
+        PhysicsSystem system = weightless();
+        Shape c = cube();
+        BodyId gone = addBody(system: ref system, shape: c, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        Optional<ShapeSubType> held = system.shapeSubType(body: gone);
+        system.removeBody(body: gone);
+        Optional<ShapeSubType> after = system.shapeSubType(body: gone);
+        string hn = subTypeName(kind: held);
+        string an = subTypeName(kind: after);
+        run.check(name: "subType: a body the system does not hold has no shape to read: once removed, a body's reads none",
+            ok: readsAs(kind: held, want: ShapeSubType::Box) && after.isNone(),
+            why: "held, it read ${hn}; removed, ${an}");
     }
 }

@@ -124,6 +124,13 @@ radius below 0.05 m, and a mutable compound changed in place; and, now that the 
 character's back-face mode, enhanced internal edge removal and hit reduction, whose mutations were shown equivalent
 while it made none (§ Settled).
 
+**What a shape is, read (2026-12-19, kyoten's eighty-ninth session):** `Shape.subType()` and
+`PhysicsSystem.shapeSubType(body)`, Jolt's `GetSubType` of a shape and of a body's shape now, as a `ShapeSubType`
+naming each kind of shape the package makes (§ Settled). kyoten's owner chose them so that its adapter's cases can
+hold what no case could see: a body of several shapes made Jolt's static compound at its next step, which only
+queries' speed showed. A case reads each kind the package makes, a static compound of one part as the part or the part
+moved, and a body's shape as made, set and removed. 313 cases natively in debug, none failed.
+
 **0.1.1 is ready to publish, at the owner's word (2026-12-16, kyoten's eighty-fifth session), and waits for a kama
 release at its floor** (JOLT-16): the moving bodies and the object layers, JOLT-3's compound since 2026-12-18, and its
 convex hull and triangle mesh since 2026-12-19, from `main`, published from the Mac as 0.1.0 was. Its floor is
@@ -388,6 +395,12 @@ build that tested every layer at each query took 20,000 rays over one group 25.8
   keeps one passes `false` and sets its own, as Godot does, once the package binds a mass set (kyoten's KYR-86).
 - **`density()` answers `Optional`,** `None` for a shape not convex, since what Jolt makes decides it: a static compound
   of one part at its origin, unturned, is that part, convex.
+- **`ShapeSubType` names only the kinds of shape the package makes,** `@nonExhaustive`, one more with each it learns
+  to make, rather than Jolt's whole list, whose eight user shapes and eight user convex shapes no program can make
+  here. joltc's `JPH_ShapeSubType` lists Jolt's sub types only up to `SoftBody`, and Jolt numbers the empty shape 33,
+  so the binding takes joltc's answer as the `int32` it is and names each number by Jolt's `EShapeSubType`. A number
+  the package names no shape of panics: every shape is made by the package's own constructors, so only a Jolt pin
+  that renumbered its list reaches it, which is why no misuse runs it. A case reads each kind the package makes.
 - **A part's rotation is a unit quaternion, unchecked,** as a body's is: Jolt keeps a part's rotation as three floats,
   its w taken as positive (`CompoundShape::SubShape::SetRotation`), and asserts nothing.
 - **The empty shape sleeps even spinning:** Jolt gauges sleep by how far points on a body's bounds move
