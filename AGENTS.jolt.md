@@ -129,7 +129,10 @@ while it made none (§ Settled).
 naming each kind of shape the package makes (§ Settled). kyoten's owner chose them so that its adapter's cases can
 hold what no case could see: a body of several shapes made Jolt's static compound at its next step, which only
 queries' speed showed. A case reads each kind the package makes, a static compound of one part as the part or the part
-moved, and a body's shape as made, set and removed. 313 cases natively in debug, none failed.
+moved, and a body's shape as made, set and removed. 313 cases natively in debug, none failed. Its 12 mutations, run
+on a worktree of `ee67bdb` before its push, were each caught: each kind's number changed, by the panic it then reaches;
+the two compounds' numbers swapped; the null check of a body the system does not hold dropped, a crash; and a body's
+shape never read.
 
 **0.1.1 is ready to publish, at the owner's word (2026-12-16, kyoten's eighty-fifth session), and waits for a kama
 release at its floor** (JOLT-16): the moving bodies and the object layers, JOLT-3's compound since 2026-12-18, and its
