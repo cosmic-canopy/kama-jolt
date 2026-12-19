@@ -216,6 +216,10 @@ fn void meshCases(ref Run run) {
         far[2] = at(x: 1.0, y: 1.0 / zero, z: 1.0);
         run.check(name: "hull: a hull of a point that is infinite is refused as ShapeFailed, before Jolt sees it",
             ok: hullRefused(points: far), why: "it was made");
+        DynamicArray<F32Vec3> deep = corners(h: 1.0);
+        deep[1] = at(x: 1.0, y: 1.0, z: zero / zero);
+        run.check(name: "hull: a hull of a point whose z is not a number is refused as ShapeFailed, before Jolt sees it",
+            ok: hullRefused(points: deep), why: "it was made");
     }
 
     // ---- meshes ----------------------------------------------------------------------------------------------------
@@ -301,6 +305,22 @@ fn void meshCases(ref Run run) {
         past[5] = 4;
         run.check(name: "mesh: an index past the vertices is refused as ShapeFailed, before Jolt reads it",
             ok: meshRefused(vertices: v, indices: past), why: "it was made");
+        // An index far past the vertices, in each place of a triangle: unchecked, Jolt would read a vertex some 3 GB
+        // past them, which crashes, where an index just past them reads whatever follows the last vertex, and a mesh
+        // may be made of it or refused.
+        uint32 farIndex = 268435455;
+        DynamicArray<uint32> farFirst = squareIndices();
+        farFirst[3] = farIndex;
+        run.check(name: "mesh: an index far past the vertices, first in its triangle, is refused as ShapeFailed, before Jolt reads it",
+            ok: meshRefused(vertices: v, indices: farFirst), why: "it was made");
+        DynamicArray<uint32> farSecond = squareIndices();
+        farSecond[4] = farIndex;
+        run.check(name: "mesh: an index far past the vertices, second in its triangle, is refused as ShapeFailed, before Jolt reads it",
+            ok: meshRefused(vertices: v, indices: farSecond), why: "it was made");
+        DynamicArray<uint32> farThird = squareIndices();
+        farThird[5] = farIndex;
+        run.check(name: "mesh: an index far past the vertices, third in its triangle, is refused as ShapeFailed, before Jolt reads it",
+            ok: meshRefused(vertices: v, indices: farThird), why: "it was made");
         DynamicArray<uint32> flat = DynamicArray.empty();
         flat.add(item: 0); flat.add(item: 0); flat.add(item: 1);
         run.check(name: "mesh: a mesh of degenerate triangles alone is refused as ShapeFailed, Jolt dropping each and refusing none",
@@ -315,5 +335,9 @@ fn void meshCases(ref Run run) {
         far[0] = at(x: -1.0 / zero, y: 0.0, z: -5.0);
         run.check(name: "mesh: a vertex that is infinite is refused as ShapeFailed, before Jolt sees it",
             ok: meshRefused(vertices: far, indices: i), why: "it was made");
+        DynamicArray<F32Vec3> deep = squareVertices(y0: 0.0, y1: 0.0);
+        deep[2] = at(x: 5.0, y: 0.0, z: 1.0 / zero);
+        run.check(name: "mesh: a vertex whose z is infinite is refused as ShapeFailed, before Jolt sees it",
+            ok: meshRefused(vertices: deep, indices: i), why: "it was made");
     }
 }

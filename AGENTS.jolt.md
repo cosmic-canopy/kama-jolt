@@ -102,21 +102,27 @@ unturned moved the hash, and every other mutation failed the case written for it
 convex hull, the triangle mesh, the height field, a scaled shape, a box's convex radius below 0.05 m, and a mutable
 compound changed in place.
 
-**JOLT-3's convex hull and triangle mesh are built (2026-12-19, the Windows box, on kyoten's pin 0.9.1165), for
-kyoten's KYR-10, a collider made from a glTF model's mesh** ([SPEC.md](SPEC.md) § Shapes): `Shape.convexHull(points)`,
-Jolt's `ConvexHullShape`, and `Shape.mesh(vertices, indices)`, its `MeshShape`. A point or vertex not finite, indices
-not three to a triangle and an index past the vertices are refused before Jolt sees them, since Jolt's mesh settings
-read each triangle's vertices as they are made, before any check of an index. 24 new cases, every value worked by
-hand: those that make a hull or a mesh were red first against constructors that refused everything, and the eleven
-refusals, which those constructors passed, are proved by mutation after the push. One, a sphere resting on a mesh,
-first expected its centre 0.5 m up within 0.02 m, and found Jolt leaves a resting contact sunk by its penetration slop
-(§ Settled). The determinism scene gains a static ramp of two triangles, a rock, the convex hull of nine points,
-dropped turned onto it, and a ray down through the ramp, its `SCENE_HASH` re-recorded as 904791984008120992 on Windows,
-held at 1, 4 and the default worker threads. On Windows 303 cases natively and 302 on wasm, each debug and
-release, none failed, and the 22 misuses each ended by its panic on every leg. Left in the row: the cylinder, the
-height field, a scaled shape, a box's convex radius below 0.05 m, and a mutable compound changed in place; and, now
-that the package makes a mesh, cases for a character's back-face mode, enhanced internal edge removal and hit
-reduction, whose mutations were shown equivalent while it made none (§ Settled).
+**JOLT-3's convex hull and triangle mesh are built (2026-12-19, the Windows box, on kyoten's pin 0.9.1165), for kyoten's
+KYR-10, a collider made from a glTF model's mesh** ([SPEC.md](SPEC.md) § Shapes): `Shape.convexHull(points)`, Jolt's
+`ConvexHullShape`, and `Shape.mesh(vertices, indices)`, its `MeshShape`. A point or vertex not finite, indices not three
+to a triangle and an index past the vertices are refused before Jolt sees them, since Jolt's mesh settings read each
+triangle's vertices as they are made, before any check of an index. 24 new cases, every value worked by hand: those that
+make a hull or a mesh were red first against constructors that refused everything, and the eleven refusals, which those
+constructors passed, by mutation after the push. One, a sphere resting on a mesh, first expected its centre 0.5 m up
+within 0.02 m, and found Jolt leaves a resting contact sunk by its penetration slop (§ Settled). The determinism scene
+gains a static ramp of two triangles, a rock, the convex hull of nine points, dropped turned onto it, and a ray down
+through the ramp, its `SCENE_HASH` re-recorded as 904791984008120992 on Windows, held at 1, 4 and the default worker
+threads. On Windows 303 cases natively and 302 on wasm, each debug and release, none failed, and the 22 misuses each
+ended by its panic on every leg. Its 19 mutations, run after the push on a worktree of `8722f78`, were each caught, four
+after five cases sharpened them: a coordinate's z not checked finite, which no case had held, now held by a hull's point
+whose z is not a number and a mesh's vertex whose z is infinite; and the index check dropped, or dropped for a
+triangle's first or second index, which the one index just past the vertices, third in its triangle, did not catch.
+Unchecked, that index reads whatever follows the last vertex, and Jolt then made a mesh of it in one run and refused it
+in another, so an index far past the vertices, in each place of a triangle, now holds the check: read, it crashes. 308
+cases natively in debug, none failed. Left in the row: the cylinder, the height field, a scaled shape, a box's convex
+radius below 0.05 m, and a mutable compound changed in place; and, now that the package makes a mesh, cases for a
+character's back-face mode, enhanced internal edge removal and hit reduction, whose mutations were shown equivalent
+while it made none (§ Settled).
 
 **0.1.1 is ready to publish, at the owner's word (2026-12-16, kyoten's eighty-fifth session), and waits for a kama
 release at its floor** (JOLT-16): the moving bodies and the object layers, JOLT-3's compound since 2026-12-18, and its
