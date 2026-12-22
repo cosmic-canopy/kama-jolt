@@ -10,8 +10,8 @@ them, a shape moved and turned, and the empty shape; static, kinematic and dynam
 each moved by a kinematic move, a teleport, a velocity set or a push, moved to another layer, or given another shape;
 Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 279 cases hold it
 natively (debug and release) and 278 on wasm under node (debug and release). A fixed scene's hash is equal on every
-leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10); 0.1.1, the moving
-bodies, the object layers and the compounds, is not yet published.
+leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10), and as 0.1.1, the moving
+bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22).
 
 ## Using it
 
