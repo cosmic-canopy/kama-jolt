@@ -3,7 +3,7 @@
 All notable changes to `@kama/jolt`. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.1] — 2026-12-21
 
 ### Added
 
@@ -71,9 +71,11 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Needs kama 0.9.1165 or later, kyoten's pin: the layers' map is keyed by a `BitSet`, which kama first allows in
   0.9.1162 (KR-537).
-- The tests: 279 cases natively and 278 on wasm, the determinism scene's hash held on every leg and at three thread
+- The tests: 313 cases natively and 312 on wasm, the determinism scene's hash held on every leg and at three thread
   counts, and each of the package's 22 panics run on its own on every leg. CI was green on Linux x86-64, Windows x86-64
-  and macOS arm64 on the 0.9.1165 pin before the compound (`6ca3ed9`).
+  and macOS arm64 on the 0.9.1165 pin (`f94cd8e`).
+- Published with kama 0.9.1230, the first release at that floor. The tests were green on macOS arm64 on 0.9.1165,
+  built from a clean clone, and on 0.9.1232, the newest release, natively and on wasm, debug and release.
 
 ## [0.1.0] — 2026-12-10
 
