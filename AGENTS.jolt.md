@@ -52,7 +52,7 @@ Windows and macOS on the 0.9.1113 pin. A published version is permanent: a fix i
 The registry's description is kama.json's, and the README is the one the registry shows.
 
 **JOLT-13's first part, a moving body's controls, is built (2026-12-14, the Windows box, on kyoten's pin 0.9.1152),**
-as 0.1.1, not yet published: a kinematic move, a teleport, velocities set, forces, torques and impulses at the centre
+in 0.1.1: a kinematic move, a teleport, velocities set, forces, torques and impulses at the centre
 or at a point, a shape's density, a mass given, the motion type read back, and a character's ground velocity read
 anew ([SPEC.md](SPEC.md) § Bodies and § Characters). 44 new cases, red first through kama check's refusal of each
 missing call, in a weightless system with every value worked by hand; three new misuses; and the determinism scene's
@@ -134,15 +134,16 @@ on a worktree of `ee67bdb` before its push, were each caught: each kind's number
 the two compounds' numbers swapped; the null check of a body the system does not hold dropped, a crash; and a body's
 shape never read.
 
-**0.1.1 is ready to publish, at the owner's word (2026-12-16, kyoten's eighty-fifth session), and waits for a kama
-release at its floor** (JOLT-16): the moving bodies and the object layers, JOLT-3's compound since 2026-12-18, and its
-convex hull and triangle mesh since 2026-12-19, from `main`, published from the Mac as 0.1.0 was. Its floor is
-0.9.1165, kyoten's pin, and the first kama it builds on is 0.9.1162, whose `BitSet` keys the layers'
-map (KR-537). The newest kama release is 0.9.1126. The registry's index does not carry a package's floor yet, so a
-`^0.1.0` resolved on a released compiler would pick 0.1.1 and be refused at install (kama's `docs/packages.md`, *What
-compiler a package needs*): 0.1.1 is published with the first kama release at 0.9.1165 or later, as 0.1.0 was with
-0.9.1118, the changelog's section dated then. CI was green on Linux, Windows and macOS on `6ca3ed9`, and on Windows the
-tests passed natively in debug, 248 cases, and on wasm in debug, 247, the 22 misuses each ended by its panic.
+**0.1.1 is published (2026-12-22)** (JOLT-16, retired), at the owner's word of 2026-12-16 (kyoten's eighty-fifth
+session): the moving bodies and the object layers, JOLT-3's compound, its convex hull and triangle mesh, and what a
+shape is, read, from `main` at tag `v0.1.1` (`4fb9e8f`). It waited for a kama release at its floor, 0.9.1165, since the
+registry's index does not carry a package's floor yet, so a `^0.1.0` resolved on an older released compiler would have
+picked 0.1.1 and been refused at install (kama's `docs/packages.md`, *What compiler a package needs*); 0.9.1230, out on
+2026-12-20, is the first. It was published from the Mac by the registry's `ops` (kama-registry `8665871`). The gate was
+green there on 0.9.1165 and on 0.9.1232: 313 cases natively and 312 on wasm, debug and release, the 22 panics on every
+leg. The dry run gave 608 files, 1,022,045 bytes, and the registry's tarball is the same: its sha256 is the index's
+integrity, and each of its 608 files is tag `v0.1.1`'s byte for byte, the 13 the tag holds beside them the
+repository's own (CI, the gate's tools, the agent's files, `.kama-version` and `kama.lock`).
 
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
