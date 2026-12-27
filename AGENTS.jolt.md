@@ -146,7 +146,7 @@ integrity, and each of its 608 files is tag `v0.1.1`'s byte for byte, the 13 the
 repository's own (CI, the gate's tools, the agent's files, `.kama-version` and `kama.lock`).
 
 **JOLT-3's scaled shape is built (2026-12-26, the Windows box, on kyoten's pin 0.9.1232), for kyoten's KYR-10 part 3,**
-in 0.1.2, not yet published (JOLT-17): `Shape.scaled(scale, shape)`, Jolt's `ScaledShape`, so a hull or a mesh is made
+in 0.1.2, published 2026-12-27 (JOLT-17, retired): `Shape.scaled(scale, shape)`, Jolt's `ScaledShape`, so a hull or a mesh is made
 once for every body of it, each at its own size, and mirrored where a scale is below 0. A scale is refused by Jolt's
 own `IsValidScale`, which joltc offers, after a check that it is finite, since a NaN passes Jolt's. 14 cases, 11 red on
 a stub that dropped the scale, then green; the other three hold what stood already, one of them never run before: a
