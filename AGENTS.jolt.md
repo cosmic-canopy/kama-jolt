@@ -145,6 +145,15 @@ leg. The dry run gave 608 files, 1,022,045 bytes, and the registry's tarball is 
 integrity, and each of its 608 files is tag `v0.1.1`'s byte for byte, the 13 the tag holds beside them the
 repository's own (CI, the gate's tools, the agent's files, `.kama-version` and `kama.lock`).
 
+**JOLT-3's scaled shape is built (2026-12-26, the Windows box, on kyoten's pin 0.9.1232), for kyoten's KYR-10 part 3,**
+in 0.1.2, not yet published (JOLT-17): `Shape.scaled(scale, shape)`, Jolt's `ScaledShape`, so a hull or a mesh is made
+once for every body of it, each at its own size, and mirrored where a scale is below 0. A scale is refused by Jolt's
+own `IsValidScale`, which joltc offers, after a check that it is finite, since a NaN passes Jolt's. 14 cases, 11 red on
+a stub that dropped the scale, then green; the other three hold what stood already, one of them never run before: a
+kinematic body refused a mesh to weigh, taking it with its mass left alone, and lifting a ball by it. 327 cases
+natively in debug, none failed. Left in the row: the cylinder, the height field, a box's convex radius below 0.05 m, a
+mutable compound changed in place, and the cases for a character's settings against a mesh.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,

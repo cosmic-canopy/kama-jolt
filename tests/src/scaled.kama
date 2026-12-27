@@ -1,0 +1,191 @@
+// A shape scaled: Jolt's ScaledShape, one shape given a size of its own on each axis, so a hull or a mesh made once
+// serves bodies of any size (kyoten's physics.md § Decided, 2026-12-26, question 40). Most cases cast a ray straight
+// down, or weigh a body by the speed 1,000 N·s gives it.
+
+import {
+    std::math::F32Vec3,
+    std::math::F32Quat,
+    std::collections::DynamicArray,
+    jolt::PhysicsSystem,
+    jolt::PhysicsError,
+    jolt::Shape,
+    jolt::ShapeSubType,
+    jolt::BodyId,
+    jolt::BodyCreationSettings,
+    jolt::MotionType,
+    Run,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+    near,
+    subTypeName,
+    readsAs,
+    at,
+    corners,
+    hullOf,
+    meshOf,
+    squareVertices,
+    squareIndices,
+    weightless,
+    falling,
+    steps,
+    refused,
+    densityOf,
+    downAt,
+    pushed,
+    MISSED,
+};
+
+export { scaledCases };
+
+fn Shape scaledBy(const ref Shape shape, F32Vec3 scale) { return makeShape(r: Shape.scaled(scale: scale, shape: shape)); }
+
+// A wedge: a triangle in XY, its upright edge at x 0, 1 m tall, its point at x 1, 2 m deep along Z.
+fn DynamicArray<F32Vec3> wedge() {
+    DynamicArray<F32Vec3> p = DynamicArray.empty();
+    p.add(item: at(x: 0.0, y: 0.0, z: -1.0)); p.add(item: at(x: 1.0, y: 0.0, z: -1.0)); p.add(item: at(x: 0.0, y: 1.0, z: -1.0));
+    p.add(item: at(x: 0.0, y: 0.0, z: 1.0));  p.add(item: at(x: 1.0, y: 0.0, z: 1.0));  p.add(item: at(x: 0.0, y: 1.0, z: 1.0));
+    return give p;
+}
+
+fn void scaledCases(ref Run run) {
+    {
+        // A 2 m cube's hull, 2, 3 and 0.5 times on each axis: 4 m by 6 m by 1 m.
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> box = corners(h: 1.0);
+        Shape hull = hullOf(points: box);
+        Shape big = scaledBy(shape: hull, scale: at(x: 2.0, y: 3.0, z: 0.5));
+        BodyId b = addBody(system: ref system, shape: big, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        float32 top = downAt(system: system, x: 1.9, z: 0.4);
+        float32 pastX = downAt(system: system, x: 2.1, z: 0.0);
+        float32 pastZ = downAt(system: system, x: 0.0, z: 0.6);
+        run.check(name: "scaled: a hull scaled 2, 3 and 0.5 is that much larger on X, Y and Z",
+            ok: near(a: top, b: 3.0, within: 0.001) && pastX == MISSED && pastZ == MISSED,
+            why: "inside, a ray down met it at ${top}; past its X, at ${pastX}; past its Z, at ${pastZ}");
+    }
+    {
+        // 8 m³ of 500 kg/m³ scaled by 2, 1 and 0.5 is 8 m³ still, and by 2, 2 and 2 is 64 m³: 4,000 kg and 32,000 kg.
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> box = corners(h: 1.0);
+        Shape hull = hullOf(points: box);
+        bool dense = hull.setDensity(density: 500.0).isOk();
+        Shape same = scaledBy(shape: hull, scale: at(x: 2.0, y: 1.0, z: 0.5));
+        Shape large = scaledBy(shape: hull, scale: at(x: 2.0, y: 2.0, z: 2.0));
+        BodyId a = addBody(system: ref system, shape: same, settings: dynamicAt(position: F32Vec3.zero(), layer: 1));
+        BodyId b = addBody(system: ref system, shape: large, settings: dynamicAt(position: at(x: 0.0, y: 20.0, z: 0.0), layer: 1));
+        float32 va = pushed(system: ref system, body: a);
+        float32 vb = pushed(system: ref system, body: b);
+        run.check(name: "scaled: a body of a scaled hull weighs the scaled volume at the hull's own density",
+            ok: dense && near(a: va, b: 0.25, within: 0.0005) && near(a: vb, b: 0.03125, within: 0.0001),
+            why: "1,000 N·s moved the 8 m³ body ${va} m/s and the 64 m³ body ${vb} m/s");
+        float32 d = densityOf(shape: same);
+        Result<Unit, PhysicsError> set = same.setDensity(density: 100.0);
+        run.check(name: "scaled: a scaled shape has no density of its own, its inner shape's being the one weighed",
+            ok: d == -1.0 && set.isErr(), why: "it reads ${d}");
+    }
+    {
+        // The wedge stands at x 0 and slopes to x 1; mirrored on X, it slopes to x -1.
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> points = wedge();
+        Shape hull = hullOf(points: points);
+        Shape mirrored = scaledBy(shape: hull, scale: at(x: -1.0, y: 1.0, z: 1.0));
+        BodyId b = addBody(system: ref system, shape: mirrored, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        float32 left = downAt(system: system, x: -0.25, z: 0.0);
+        float32 right = downAt(system: system, x: 0.25, z: 0.0);
+        run.check(name: "scaled: a hull mirrored on X is met on the other side of its origin",
+            ok: near(a: left, b: 0.75, within: 0.01) && right == MISSED, why: "at x -0.25 it met at ${left}, at x 0.25 at ${right}");
+    }
+    {
+        // A ramp from x -5 at height 0 to x 5 at height 5, faced up. Mirrored on X, it falls instead, and is still faced
+        // up, so a ray down, which passes through a back face, meets it.
+        PhysicsSystem system = weightless();
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 5.0);
+        DynamicArray<uint32> i = squareIndices();
+        Shape ramp = meshOf(vertices: v, indices: i);
+        Shape mirrored = scaledBy(shape: ramp, scale: at(x: -1.0, y: 1.0, z: 1.0));
+        BodyId b = addBody(system: ref system, shape: mirrored, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        float32 low = downAt(system: system, x: 3.0, z: 1.0);
+        float32 high = downAt(system: system, x: -3.0, z: 1.0);
+        run.check(name: "scaled: a mesh mirrored on X slopes the other way, its faces still facing out",
+            ok: near(a: low, b: 1.0, within: 0.001) && near(a: high, b: 4.0, within: 0.001),
+            why: "at x 3 a ray down met it at ${low}, at x -3 at ${high}");
+    }
+    {
+        // One ramp, two static bodies: as made, and at half the size 20 m along X. The shape is dropped before either is met.
+        PhysicsSystem system = weightless();
+        {
+            DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 5.0);
+            DynamicArray<uint32> i = squareIndices();
+            Shape ramp = meshOf(vertices: v, indices: i);
+            BodyId whole = addBody(system: ref system, shape: ramp, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+            Shape half = scaledBy(shape: ramp, scale: at(x: 0.5, y: 0.5, z: 0.5));
+            BodyId small = addBody(system: ref system, shape: half, settings: staticAt(position: at(x: 20.0, y: 0.0, z: 0.0), layer: 0));
+        }
+        float32 whole = downAt(system: system, x: 4.0, z: 4.0);
+        float32 half = downAt(system: system, x: 22.0, z: 2.0);
+        float32 past = downAt(system: system, x: 23.0, z: 0.0);
+        run.check(name: "scaled: one mesh serves two bodies at two sizes, each holding what it is made of",
+            ok: near(a: whole, b: 4.5, within: 0.001) && near(a: half, b: 2.25, within: 0.001) && past == MISSED,
+            why: "the whole one was met at ${whole}, the half one at ${half}, and past it at ${past}");
+    }
+    {
+        // Jolt's empty shape until it is given a mesh with its mass left alone, a kinematic body lifts a ball by it: 1 m
+        // up in a second, the ball resting on it, its centre 0.5 m above.
+        PhysicsSystem system = falling();
+        Shape none = Shape.empty(centerOfMass: F32Vec3.zero());
+        BodyCreationSettings s = BodyCreationSettings.of(position: F32Vec3.zero(), rotation: F32Quat.identity(),
+            motionType: MotionType::Kinematic, objectLayer: 1);
+        BodyId lift = addBody(system: ref system, shape: none, settings: s);
+        DynamicArray<F32Vec3> v = squareVertices(y0: 0.0, y1: 0.0);
+        DynamicArray<uint32> i = squareIndices();
+        Shape deck = meshOf(vertices: v, indices: i);
+        Shape small = scaledBy(shape: deck, scale: at(x: 0.5, y: 1.0, z: 0.5));
+        Result<Unit, PhysicsError> weighed = system.setShape(body: lift, shape: small, updateMassProperties: true);
+        Result<Unit, PhysicsError> given = system.setShape(body: lift, shape: small, updateMassProperties: false);
+        run.check(name: "scaled: a kinematic body is refused a mesh to weigh, scaled or not, and takes it with its mass left alone",
+            ok: weighed.isErr() && given.isOk(), why: "one of the two was answered otherwise");
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        BodyId b = addBody(system: ref system, shape: ball, settings: dynamicAt(position: at(x: 1.0, y: 0.6, z: -1.0), layer: 1));
+        steps(system: ref system, n: 60);
+        int32 n = 0;
+        while (n < 60) {
+            n = n + 1;
+            float32 up = cast<float32>(n) / 60.0;
+            system.moveKinematic(body: lift, targetPosition: at(x: 0.0, y: up, z: 0.0), targetRotation: F32Quat.identity(),
+                deltaTime: 1.0 / 60.0);
+            steps(system: ref system, n: 1);
+        }
+        F32Vec3 rest = system.position(body: b);
+        F32Vec3 deckAt = system.position(body: lift);
+        run.check(name: "scaled: a kinematic body of a mesh lifts a ball that rests on it",
+            ok: near(a: rest.y, b: 1.49, within: 0.03) && near(a: deckAt.y, b: 1.0, within: 0.001),
+            why: "the ball's centre is at y ${rest.y}, the deck at ${deckAt.y}");
+    }
+    {
+        DynamicArray<F32Vec3> box = corners(h: 1.0);
+        Shape hull = hullOf(points: box);
+        float32 zero = 0.0;
+        run.check(name: "scaled: a scale of 0 on an axis is refused as ShapeFailed, as Jolt calls it not valid",
+            ok: refused(r: Shape.scaled(scale: at(x: 1.0, y: 0.0, z: 1.0), shape: hull)), why: "it was made");
+        run.check(name: "scaled: a scale that is not a number is refused as ShapeFailed, before Jolt sees it",
+            ok: refused(r: Shape.scaled(scale: at(x: zero / zero, y: 1.0, z: 1.0), shape: hull)), why: "it was made");
+        run.check(name: "scaled: a scale that is infinite is refused as ShapeFailed, before Jolt sees it",
+            ok: refused(r: Shape.scaled(scale: at(x: 1.0, y: 1.0, z: 1.0 / zero), shape: hull)), why: "it was made");
+        Shape ball = makeShape(r: Shape.sphere(radius: 0.5));
+        run.check(name: "scaled: a sphere stretched on one axis is refused as ShapeFailed, as Jolt has no ellipsoid",
+            ok: refused(r: Shape.scaled(scale: at(x: 1.0, y: 2.0, z: 1.0), shape: ball)), why: "it was made");
+        PhysicsSystem system = weightless();
+        Shape large = scaledBy(shape: ball, scale: at(x: 3.0, y: 3.0, z: 3.0));
+        BodyId b = addBody(system: ref system, shape: large, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+        float32 top = downAt(system: system, x: 0.0, z: 0.0);
+        run.check(name: "scaled: a sphere scaled alike on every axis is a larger sphere", ok: near(a: top, b: 1.5, within: 0.001),
+            why: "a ray down met it at ${top}");
+        Optional<ShapeSubType> kept = system.shapeSubType(body: b);
+        string keptName = subTypeName(kind: kept);
+        string made = subTypeName(kind: Optional::Some(value: large.subType()));
+        run.check(name: "subType: a scaled shape reads as Scaled, and so does a body made of one",
+            ok: large.subType() == ShapeSubType::Scaled && readsAs(kind: kept, want: ShapeSubType::Scaled),
+            why: "the shape reads ${made}, its body ${keptName}");
+    }
+}

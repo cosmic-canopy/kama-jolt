@@ -4,14 +4,15 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its reasons are
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-12-18, kama 0.9.1165): a physics system, its layers, by a table or by sets of groups with
+**Where it stands** (2026-12-26, kama 0.9.1165): a physics system, its layers, by a table or by sets of groups with
 no fixed count, and its job system; box, sphere and capsule shapes and their density, static and mutable compounds of
-them, a shape moved and turned, and the empty shape; static, kinematic and dynamic bodies, a mass given or computed,
+them, a shape moved and turned, or scaled, and the empty shape; static, kinematic and dynamic bodies, a mass given or computed,
 each moved by a kinematic move, a teleport, a velocity set or a push, moved to another layer, or given another shape;
-Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 279 cases hold it
-natively (debug and release) and 278 on wasm under node (debug and release). A fixed scene's hash is equal on every
+Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 327 cases hold it
+natively (debug and release) and 326 on wasm under node (debug and release). A fixed scene's hash is equal on every
 leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10), and as 0.1.1, the moving
-bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22).
+bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22); the scaled shape comes with 0.1.2, not yet
+published.
 
 ## Using it
 
@@ -117,7 +118,9 @@ to Jolt's default convex radius, 0.05 m, less where the hull is too small for it
 and a body that moves weighs the hull's own volume, never its bounds'. **A mesh** is Jolt's `MeshShape`, for a static
 body: each three of `indices` name a triangle's three `vertices`, wound counter-clockwise seen from its front, as Jolt
 asks and glTF winds a front face. It has no volume, so no density and no mass, and a body that moves is refused one as
-`MassRefused` (§ Bodies), as Jolt cannot weigh it.
+`MassRefused` (§ Bodies), as Jolt cannot weigh it. A kinematic body takes one all the same where its mass is left alone:
+made of the empty shape, then `setShape(body, mesh, updateMassProperties: false)`, it moves as it is told and lifts what
+rests on it.
 
 **Shapes of parts,** each under Jolt's name. Each holds its own reference to each part, so a part may be dropped once
 held.
@@ -127,6 +130,7 @@ held.
 | `ctor Result<Shape, PhysicsError> staticCompound(StaticCompoundShapeSettings settings)` | Jolt's `StaticCompoundShape`, made whole, the faster to query. Refuses a compound of no part as `ShapeFailed`, as Jolt does. Of one part Jolt makes no compound: the part itself, at the origin unturned, else that part moved and turned |
 | `ctor Result<Shape, PhysicsError> mutableCompound(MutableCompoundShapeSettings settings)` | Jolt's `MutableCompoundShape`, slower to query. It may hold no part, and has no mass then |
 | `ctor rotatedTranslated(F32Vec3 position, F32Quat rotation, const ref Shape shape)` | Jolt's `RotatedTranslatedShape`: `shape` moved by `position` and turned by `rotation`, a unit quaternion |
+| `ctor Result<Shape, PhysicsError> scaled(F32Vec3 scale, const ref Shape shape)` | Jolt's `ScaledShape`: `shape` sized by `scale` on each axis about its origin, mirrored where one is below 0, a mesh's faces still facing out. One hull or mesh, slow to make, so serves bodies of any size. It weighs the scaled volume at `shape`'s own density. Refuses a scale not finite, before Jolt sees it, and one Jolt calls not valid for `shape` (`IsValidScale`), as `ShapeFailed`: 0 on an axis, or a sphere stretched on one |
 | `ctor empty(F32Vec3 centerOfMass)` | Jolt's `EmptyShape`: no volume, met by no query and colliding with nothing, a placeholder for a body made before its shape is known. A body that moves of one weighs 1 kg, its inertia the identity about `centerOfMass`; its bounds have no extent, so it sleeps at 0.5 s even spinning, as Jolt gauges sleep |
 
 `StaticCompoundShapeSettings.make()` and `MutableCompoundShapeSettings.make()` hold a compound's parts:
@@ -142,7 +146,7 @@ own kept; `density()` reads it back, `None` for a shape not convex. A shape of p
 keeps what it was made with, so a density set later changes only the bodies made after.
 
 **What a shape is.** `fn ShapeSubType subType()` is Jolt's `GetSubType`, under Jolt's names: `Sphere`, `Box`,
-`Capsule`, `ConvexHull`, `StaticCompound`, `MutableCompound`, `RotatedTranslated`, `Mesh` or `Empty`. `ShapeSubType`
+`Capsule`, `ConvexHull`, `StaticCompound`, `MutableCompound`, `RotatedTranslated`, `Scaled`, `Mesh` or `Empty`. `ShapeSubType`
 names each kind of shape the package makes, one more with each it learns to make, so it is `@nonExhaustive`. A static
 compound of one part reads as what Jolt makes of it: the part, or the part moved and turned.
 

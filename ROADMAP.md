@@ -10,7 +10,7 @@ What the package is, as each piece lands, is its `SPEC.md`, and the history is t
 > **`JOLT-<n>` is a permanent id, not a position.** It is assigned once, from the counter below, which the same edit
 > bumps; it is never reused or renumbered, and a shipped row's id retires with it.
 
-**Next id: JOLT-17**
+**Next id: JOLT-18**
 
 **Several machines work this list,** as kama's and kyoten's (the owner, 2026-12-08: "claiming tasks before
 pushing. We have been doing that on kama"). A row one of them is building starts with *Claimed: <machine>,
@@ -23,13 +23,14 @@ what a level of records and glTF needs, then the rest as programs need it.
 ## NOW: kyoten's player
 
 Built: Jolt and joltc vendored and built by kama on every target, a system, box, sphere and capsule shapes, static and
-mutable compounds of them, a shape moved and turned, the empty shape, bodies and a body's shape set anew,
+mutable compounds of them, a shape moved and turned, or scaled, the empty shape, bodies and a body's shape set anew,
 a moving body's controls, object layers by group and mask, Jolt's `CharacterVirtual`, a ray and a swept shape, a step,
 and the determinism hash held on every leg ([SPEC.md](SPEC.md)); 0.1.1 published with them (2026-12-22).
 
 | id | item | why |
 |---|---|---|
-| JOLT-3 | **The level's shapes**: cylinder, height field, a scaled shape, a thin box, and a mutable compound changed in place; the compound built (2026-12-18), and the convex hull and the triangle mesh (2026-12-19) | [detail](ROADMAP_DETAIL.md#shapes) |
+| JOLT-3 | **The level's shapes**: cylinder, height field, a thin box, and a mutable compound changed in place; the compound built (2026-12-18), and the convex hull and the triangle mesh (2026-12-19), and the scaled shape (2026-12-26) | [detail](ROADMAP_DETAIL.md#shapes) |
+| JOLT-17 | **0.1.2 published**, with the scaled shape, which kyoten's `physics_jolt` names, from the Mac's registry project | [CHANGELOG.md](CHANGELOG.md) |
 | JOLT-14 | **A motion changed while the program runs**: Jolt's `SetMotionType`, on a body made able to | [detail](ROADMAP_DETAIL.md#motion-changed) |
 
 ## LATER: as programs need them

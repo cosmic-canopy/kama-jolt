@@ -92,6 +92,7 @@ fn string subTypeName(Optional<ShapeSubType> kind) {
                 case MutableCompound: { return "MutableCompound"; }
                 case RotatedTranslated: { return "RotatedTranslated"; }
                 case Mesh: { return "Mesh"; }
+                case Scaled: { return "Scaled"; }
                 case Empty: { return "Empty"; }
                 case _: { return "another"; }
             };

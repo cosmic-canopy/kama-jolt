@@ -18,6 +18,9 @@
 // `MutableCompoundShapeSettings`, which Jolt can change in place and queries more slowly. The settings are given up to
 // the shape made from them: Jolt keeps a settings object's first result and answers it again, so a part added after
 // would be lost without a word. Jolt holds a reference to each part, so a part may be dropped once the settings hold it.
+//
+// SCALED. A `ScaledShape` gives a shape a size of its own on each axis, so a hull or a mesh, slow to make, is made once
+// and serves bodies of any size.
 
 import {
     std::math::F32Vec3,
@@ -44,6 +47,8 @@ import {
     jolt::native::JPH_MutableCompoundShapeSettings_Create,
     jolt::native::JPH_MutableCompoundShape_Create,
     jolt::native::JPH_RotatedTranslatedShape_Create,
+    jolt::native::JPH_ScaledShape_Create,
+    jolt::native::JPH_Shape_IsValidScale,
     jolt::native::JPH_EmptyShapeSettings_Create,
     jolt::native::JPH_EmptyShapeSettings_CreateShape,
     jolt::native::JPH_IndexedTriangle,
@@ -213,6 +218,20 @@ type resource Shape {
         this.handle = JPH_RotatedTranslatedShape_Create(position: addr(of: p), rotation: addr(of: r), shape: shape.raw());
     }
 
+    // `shape` scaled by `scale` on each axis about its origin, mirrored where one is below 0: Jolt's ScaledShape, so a hull
+    // or a mesh made once serves bodies of any size. It holds its own reference to `shape`, and weighs the scaled volume
+    // at `shape`'s own density. Refused as `ShapeFailed` for a scale not finite, before Jolt sees it, and for one Jolt
+    // calls not valid for `shape` (`IsValidScale`): 0 on an axis, or a sphere or a capsule scaled out of its form.
+    public unsafe ctor Result<Shape, PhysicsError> scaled(F32Vec3 scale, const ref Shape shape)
+    {
+        bool started = JPH_Init();
+        JPH_Vec3 s = JPH_Vec3.of(x: scale.x, y: scale.y, z: scale.z);
+        if (!finite(v: scale) || !JPH_Shape_IsValidScale(shape: shape.raw(), scale: addr(of: s))) {
+            return Result::Err(error: PhysicsError::ShapeFailed);
+        }
+        this.handle = JPH_ScaledShape_Create(shape: shape.raw(), scale: addr(of: s));
+    }
+
     // Jolt's EmptyShape: no volume, met by no query and colliding with nothing, its centre of mass at `centerOfMass`, a
     // placeholder for a body made before its shape is known. A body that moves of one weighs 1 kg, its inertia the
     // identity, as Jolt gives it.
@@ -257,6 +276,7 @@ type resource Shape {
         if (n == 7) { return ShapeSubType::StaticCompound; }
         if (n == 8) { return ShapeSubType::MutableCompound; }
         if (n == 9) { return ShapeSubType::RotatedTranslated; }
+        if (n == 10) { return ShapeSubType::Scaled; }
         if (n == 12) { return ShapeSubType::Mesh; }
         if (n == 33) { return ShapeSubType::Empty; }
         panic(msg: "Shape.subType: Jolt gave a sub type this package makes no shape of");
@@ -285,10 +305,10 @@ fn bool sizeAbove(float32 x, float32 least)
 }
 
 // What a shape is, under Jolt's name for it (EShapeSubType): each kind of shape this package makes, which it names one
-// more of with each it learns to make. Jolt's own list is longer (a cylinder, a height field, a scaled shape, a
-// program's own), so a program matching on one names `case _:` for the kinds to come.
+// more of with each it learns to make. Jolt's own list is longer (a cylinder, a height field, a program's
+// own), so a program matching on one names `case _:` for the kinds to come.
 @nonExhaustive
-type enum ShapeSubType { Sphere, Box, Capsule, ConvexHull, StaticCompound, MutableCompound, RotatedTranslated, Mesh, Empty }
+type enum ShapeSubType { Sphere, Box, Capsule, ConvexHull, StaticCompound, MutableCompound, RotatedTranslated, Scaled, Mesh, Empty }
 
 // The parts of a StaticCompoundShape, Jolt's StaticCompoundShapeSettings: each `addShape` places and turns one, and
 // `Shape.staticCompound` is handed them.

@@ -3,7 +3,7 @@
 // or makes one of the package's panics instead (misuse.kama).
 
 import { core::println, core::env::args, std::collections::DynamicArray, settingsCases, shapeCases, bodyCases,
-         layerCases, steppingCases, movingCases, compoundCases, meshCases, characterCases, queryCases, determinismCases,
+         layerCases, steppingCases, movingCases, compoundCases, meshCases, scaledCases, characterCases, queryCases, determinismCases,
          listMisuses, runMisuse };
 export { Run };
 
@@ -45,6 +45,7 @@ fn uint8 main() {
     movingCases(run: ref run);
     compoundCases(run: ref run);
     meshCases(run: ref run);
+    scaledCases(run: ref run);
     characterCases(run: ref run);
     queryCases(run: ref run);
     determinismCases(run: ref run);

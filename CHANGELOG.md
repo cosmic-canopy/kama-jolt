@@ -3,6 +3,16 @@
 All notable changes to `@kama/jolt`. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Shape.scaled(scale, shape)` (JOLT-3), Jolt's `ScaledShape`: a shape sized and mirrored on each axis, holding its own
+  reference to the shape it scales, so one hull or mesh serves bodies of any size. A body that moves of one weighs the
+  scaled volume at the inner shape's density. A scale not finite, or that Jolt calls not valid for the shape, 0 on an
+  axis or a sphere stretched, refused as `ShapeFailed`.
+- `ShapeSubType::Scaled`.
+
 ## [0.1.1] — 2026-12-21
 
 ### Added

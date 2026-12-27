@@ -29,7 +29,8 @@ import {
     readsAs,
 };
 
-export { meshCases };
+export { meshCases, at, corners, hullOf, meshOf, squareVertices, squareIndices, weightless, falling, steps, refused,
+         densityOf, downAt, pushed, MISSED };
 
 comptime float32 STEP = 1.0 / 60.0;
 // What a ray that met nothing reads as, below anything a case builds.

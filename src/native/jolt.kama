@@ -26,6 +26,7 @@ export {
     JPH_ShapeType, JPH_Shape_GetType, JPH_Shape_GetSubType, JPH_BodyInterface_GetShape, JPH_ShapeSettings_Destroy, JPH_CompoundShapeSettings_AddShape2,
     JPH_StaticCompoundShapeSettings_Create, JPH_StaticCompoundShape_Create,
     JPH_MutableCompoundShapeSettings_Create, JPH_MutableCompoundShape_Create, JPH_RotatedTranslatedShape_Create,
+    JPH_ScaledShape_Create, JPH_Shape_IsValidScale,
     JPH_EmptyShapeSettings_Create, JPH_EmptyShapeSettings_CreateShape, JPH_BodyInterface_SetShape,
     JPH_IndexedTriangle, JPH_ConvexHullShapeSettings_Create, JPH_ConvexHullShapeSettings_CreateShape,
     JPH_MeshShapeSettings_Create2, JPH_MeshShapeSettings_CreateShape,
@@ -254,6 +255,8 @@ extern fn UnsafePtr JPH_StaticCompoundShape_Create(UnsafeConstPtr settings);
 extern fn UnsafePtr JPH_MutableCompoundShapeSettings_Create();
 extern fn UnsafePtr JPH_MutableCompoundShape_Create(UnsafeConstPtr settings);
 extern fn UnsafePtr JPH_RotatedTranslatedShape_Create(UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr shape);
+extern fn UnsafePtr JPH_ScaledShape_Create(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> scale);
+extern fn bool JPH_Shape_IsValidScale(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> scale);
 extern fn UnsafePtr JPH_EmptyShapeSettings_Create(UnsafeConstPtr<JPH_Vec3> centerOfMass);
 extern fn UnsafePtr JPH_EmptyShapeSettings_CreateShape(UnsafeConstPtr settings);
 extern fn UnsafePtr JPH_ConvexHullShapeSettings_Create(UnsafeConstPtr<JPH_Vec3> points, uint32 pointsCount, float32 maxConvexRadius);

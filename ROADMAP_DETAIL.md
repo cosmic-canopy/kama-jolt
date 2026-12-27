@@ -28,9 +28,13 @@ compound changed in place, Jolt's `AddShape`, `RemoveShape` and `ModifyShapes`, 
 **Built 2026-12-19:** the convex hull and the triangle mesh, for kyoten's KYR-10, a collider made from a glTF model's
 mesh (AGENTS.jolt.md § Where things stand).
 
-**Decided by kyoten** (its physics.md § Decided, 2026-12-19): a triangle mesh in Jolt is for static bodies, colliding
-with neither another mesh nor a height field, so a level's records say a model's collision, every triangle where a
-model is placed, static only, and a convex hull made from a part's mesh for a part that moves.
+**Built 2026-12-26:** the scaled shape, for kyoten's KYR-10 part 3, where one hull or mesh is made for every entity
+drawn from it, each at its own scale (AGENTS.jolt.md § Where things stand).
+
+**Decided by kyoten** (its physics.md § Decided, 2026-12-19, amended 2026-12-26, question 41): a level's records say a
+model's collision: every triangle on a static or a kinematic body, a lift or a ship's deck, which this package allows
+with its mass left alone; and a convex hull made from a mesh for a body the simulation moves. A triangle mesh in Jolt
+collides with neither another mesh nor a height field.
 
 <a id="motion-changed"></a>
 ## JOLT-14: a motion changed while the program runs
