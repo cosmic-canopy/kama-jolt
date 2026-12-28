@@ -36,6 +36,16 @@ model's collision: every triangle on a static or a kinematic body, a lift or a s
 with its mass left alone; and a convex hull made from a mesh for a body the simulation moves. A triangle mesh in Jolt
 collides with neither another mesh nor a height field.
 
+<a id="internal-edges"></a>
+## JOLT-18: edges inside one body not caught on
+
+**Drives it:** kyoten's KYR-10 part 4 (its `docs/design/physics.md` § Decided, 2026-12-28, question 55): a model's static
+collision is one body of a shape a part, over whose seams a crate slid as over one box only with this on, 18 runs of 18
+against none.
+
+**Builds:** `BodyCreationSettings.enhancedInternalEdgeRemoval`, Jolt's own field and its default, off. Jolt applies it to
+two bodies when either has it, and only to edges within one body. A character's settings have theirs already.
+
 <a id="motion-changed"></a>
 ## JOLT-14: a motion changed while the program runs
 
