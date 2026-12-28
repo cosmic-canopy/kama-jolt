@@ -7,11 +7,11 @@ tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its 
 **Where it stands** (2026-12-26, kama 0.9.1165): a physics system, its layers, by a table or by sets of groups with
 no fixed count, and its job system; box, sphere and capsule shapes and their density, static and mutable compounds of
 them, a shape moved and turned, or scaled, and the empty shape; static, kinematic and dynamic bodies, a mass given or computed,
-each moved by a kinematic move, a teleport, a velocity set or a push, moved to another layer, or given another shape;
-Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 327 cases hold it
-natively (debug and release) and 326 on wasm under node (debug and release). A fixed scene's hash is equal on every
+each moved by a kinematic move, a teleport, a velocity set or a push, moved to another layer, or given another shape, and not caught on the edges inside another;
+Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 332 cases hold it
+natively (debug and release) and 331 on wasm under node (debug and release). A fixed scene's hash is equal on every
 leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10), and as 0.1.1, the moving
-bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22), and as 0.1.2, the scaled shape (2026-12-27).
+bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22), and as 0.1.2, the scaled shape (2026-12-27); 0.1.3 is not published yet.
 
 ## Using it
 
@@ -156,6 +156,11 @@ compound of one part reads as what Jolt makes of it: the part, or the part moved
   system does not hold panics.
 - **`BodyCreationSettings.of(position, rotation, motionType, objectLayer)`**, its friction 0.2 and restitution 0,
   Jolt's defaults, and no `mass`; each field is public. `MotionType` is `Static`, `Kinematic` or `Dynamic`.
+- **`enhancedInternalEdgeRemoval`**, a field of the settings, off as Jolt leaves it, is Jolt's
+  `mEnhancedInternalEdgeRemoval`: contacts with the edges inside one body, between its triangles or its shapes, are left
+  out, so what slides over them is not caught. Jolt applies it to two bodies when either has it, and never to the seam
+  between two bodies. Joining a mesh's vertices does not do it alone: where two closed slabs meet, four triangles share
+  an edge. A seam where shapes of different sizes meet can still catch, as Jolt's `Architecture.md` says.
 - **Mass.** With no `mass`, a body that moves takes the mass and inertia its shape's volume and density give it, Jolt's
   `CalculateMassAndInertia`. A `mass` given, in kilograms, takes the place of that one, the shape's inertia scaled to
   it, Jolt's `CalculateInertia`; `addBody` refuses one not above 0, or not finite, as `MassRefused`, and makes nothing.

@@ -79,6 +79,7 @@ import {
     jolt::native::JPH_BodyCreationSettings_Destroy,
     jolt::native::JPH_BodyCreationSettings_SetFriction,
     jolt::native::JPH_BodyCreationSettings_SetRestitution,
+    jolt::native::JPH_BodyCreationSettings_SetEnhancedInternalEdgeRemoval,
     jolt::native::JPH_BodyInterface_CreateAndAddBody,
     jolt::native::JPH_BodyInterface_RemoveAndDestroyBody,
     jolt::native::JPH_BodyInterface_GetPosition,
@@ -238,6 +239,7 @@ type resource PhysicsSystem {
             motionType: joltMotion(m: settings.motionType), objectLayer: settings.objectLayer);
         JPH_BodyCreationSettings_SetFriction(settings: bcs, value: settings.friction);
         JPH_BodyCreationSettings_SetRestitution(settings: bcs, value: settings.restitution);
+        JPH_BodyCreationSettings_SetEnhancedInternalEdgeRemoval(settings: bcs, value: settings.enhancedInternalEdgeRemoval);
         match (settings.mass) {
             case Some(value: m): { jolt_seam_body_settings_mass(settings: bcs, mass: m); }
             case None: { }

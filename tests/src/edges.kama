@@ -1,0 +1,172 @@
+// The edges inside one body, which a body sliding over them is caught on unless one of the two has
+// `BodyCreationSettings.enhancedInternalEdgeRemoval` (JOLT-18): a crate sent along a floor of slabs side by side goes as
+// far as along one box, or short of it. Jolt tells a mesh's inner edges by the two triangles that share them, and four
+// share each edge where two slabs meet, so joining the slabs' vertices is not enough.
+
+import {
+    std::math::F32Vec3,
+    std::math::F32Quat,
+    std::collections::DynamicArray,
+    jolt::PhysicsSystem,
+    jolt::Shape,
+    jolt::StaticCompoundShapeSettings,
+    jolt::BodyId,
+    jolt::BodyCreationSettings,
+    jolt::CharacterId,
+    jolt::CharacterVirtualSettings,
+    jolt::ExtendedUpdateSettings,
+    Run,
+    makeShape,
+    addBody,
+    staticAt,
+    dynamicAt,
+    near,
+    at,
+    meshOf,
+    falling,
+    steps,
+};
+
+export { internalEdgeCases };
+
+// A floor of slabs is 40 of them along X and 4 along Z, each 1 m square and 0.2 m deep, its top at height 0.
+comptime int32 ALONG = 40;
+comptime int32 ACROSS = 4;
+comptime float32 DEEP = 0.2;
+
+// The four corners `a` to `d` of a face, counter-clockwise seen from outside, as two triangles.
+fn void face(ref DynamicArray<uint32> into, uint32 a, uint32 b, uint32 c, uint32 d) {
+    into.add(item: a); into.add(item: b); into.add(item: c);
+    into.add(item: a); into.add(item: c); into.add(item: d);
+}
+
+// `along` by `across` slabs in one mesh, each closed, its corners shared with the slabs beside it, from (-along / 2, -1).
+fn Shape slabs(int32 along, int32 across) {
+    DynamicArray<F32Vec3> v = DynamicArray.empty();
+    for (int32 z = 0; z <= across; z = z + 1) {
+        for (int32 x = 0; x <= along; x = x + 1) {
+            float32 px = cast<float32>(x) - cast<float32>(along) * 0.5;
+            float32 pz = cast<float32>(z) - 1.0;
+            v.add(item: at(x: px, y: 0.0 - DEEP, z: pz));
+            v.add(item: at(x: px, y: 0.0, z: pz));
+        }
+    }
+    DynamicArray<uint32> i = DynamicArray.empty();
+    uint32 row = cast<uint32>(along + 1) * 2;
+    for (int32 z = 0; z < across; z = z + 1) {
+        for (int32 x = 0; x < along; x = x + 1) {
+            // Each corner's lower vertex, its upper one next to it: near and far along Z, left and right along X.
+            uint32 nearLeft = cast<uint32>(z) * row + cast<uint32>(x) * 2;
+            uint32 nearRight = nearLeft + 2;
+            uint32 farLeft = nearLeft + row;
+            uint32 farRight = farLeft + 2;
+            face(into: ref i, a: nearLeft + 1, b: farLeft + 1, c: farRight + 1, d: nearRight + 1);
+            face(into: ref i, a: nearLeft, b: nearRight, c: farRight, d: farLeft);
+            face(into: ref i, a: nearLeft, b: farLeft, c: farLeft + 1, d: nearLeft + 1);
+            face(into: ref i, a: nearRight, b: nearRight + 1, c: farRight + 1, d: farRight);
+            face(into: ref i, a: nearLeft, b: nearLeft + 1, c: nearRight + 1, d: nearRight);
+            face(into: ref i, a: farLeft, b: farRight, c: farRight + 1, d: farLeft + 1);
+        }
+    }
+    return meshOf(vertices: v, indices: i);
+}
+
+// The same floor as a shape a slab: one slab's mesh placed 160 times in a compound.
+fn Shape slabParts() {
+    Shape one = slabs(along: 1, across: 1);
+    StaticCompoundShapeSettings parts = StaticCompoundShapeSettings.make();
+    for (int32 z = 0; z < ACROSS; z = z + 1) {
+        for (int32 x = 0; x < ALONG; x = x + 1) {
+            parts.addShape(position: at(x: cast<float32>(x) + 0.5 - cast<float32>(ALONG) * 0.5, y: 0.0, z: cast<float32>(z)),
+                           rotation: F32Quat.identity(), shape: one);
+        }
+    }
+    return makeShape(r: Shape.staticCompound(settings: give parts));
+}
+
+// One box where the slabs are.
+fn Shape wholeFloor() {
+    return makeShape(r: Shape.box(halfExtent: at(x: cast<float32>(ALONG) * 0.5, y: 0.5, z: 5.0)));
+}
+
+// How far a 1 m crate resting on `ground`, whose body is `lower` m below height 0, goes along X once sent at 6 m/s, and
+// how high its centre rises on the way: `floorHas` and `crateHas` say which of the two bodies has the setting.
+fn float32 slideOver(const ref Shape ground, float32 lower, bool floorHas, bool crateHas, ref float32 highest) {
+    PhysicsSystem system = falling();
+    BodyCreationSettings under = staticAt(position: at(x: 0.0, y: 0.0 - lower, z: 0.0), layer: 0);
+    if (floorHas) { under.enhancedInternalEdgeRemoval = true; }
+    BodyId floorBody = addBody(system: ref system, shape: ground, settings: under);
+    Shape crate = makeShape(r: Shape.box(halfExtent: at(x: 0.5, y: 0.5, z: 0.5)));
+    BodyCreationSettings over = dynamicAt(position: at(x: -9.3, y: 0.5, z: 0.3), layer: 1);
+    if (crateHas) { over.enhancedInternalEdgeRemoval = true; }
+    BodyId b = addBody(system: ref system, shape: crate, settings: over);
+    steps(system: ref system, n: 30);
+    float32 from = system.position(body: b).x;
+    system.setLinearVelocity(body: b, velocity: at(x: 6.0, y: 0.0, z: 0.0));
+    highest = 0.0;
+    for (int32 i = 0; i < 300; i = i + 1) {
+        steps(system: ref system, n: 1);
+        float32 y = system.position(body: b).y;
+        if (y > highest) { highest = y; }
+    }
+    return system.position(body: b).x - from;
+}
+
+// The slowest step along X, in m/s, of a character asked to walk over `ground` at 3 m/s, 0.4 m/s across, for 3 s: a
+// capsule 1.8 m tall and 0.3 m in radius, `has` its own `CharacterVirtualSettings.enhancedInternalEdgeRemoval`.
+fn float32 slowestStep(const ref Shape ground, bool has) {
+    PhysicsSystem system = falling();
+    BodyId floorBody = addBody(system: ref system, shape: ground, settings: staticAt(position: F32Vec3.zero(), layer: 0));
+    Shape capsule = makeShape(r: Shape.capsule(halfHeightOfCylinder: 0.6, radius: 0.3));
+    CharacterVirtualSettings s = CharacterVirtualSettings.defaults();
+    s.shapeOffset = at(x: 0.0, y: 0.9, z: 0.0);
+    s.enhancedInternalEdgeRemoval = has;
+    CharacterId c = system.addCharacter(shape: capsule, settings: s, position: at(x: -4.2, y: 0.0, z: 0.3),
+                                        rotation: F32Quat.identity(), objectLayer: 1);
+    float32 slowest = 100.0;
+    for (int32 i = 0; i < 210; i = i + 1) {
+        bool walks = i >= 30;
+        system.setCharacterLinearVelocity(character: c, velocity: walks ? at(x: 3.0, y: 0.0, z: 0.4) : at(x: 0.0, y: -1.0, z: 0.0));
+        float32 was = system.characterPosition(character: c).x;
+        system.extendedUpdateCharacter(character: c, deltaTime: 1.0 / 60.0, settings: ExtendedUpdateSettings.defaults());
+        float32 speed = (system.characterPosition(character: c).x - was) * 60.0;
+        if (walks && speed < slowest) { slowest = speed; }
+    }
+    return slowest;
+}
+
+fn void internalEdgeCases(ref Run run) {
+    float32 high = 0.0;
+    Shape whole = wholeFloor();
+    float32 flat = slideOver(ground: whole, lower: 0.5, floorHas: false, crateHas: false, highest: ref high);
+    Shape joined = slabs(along: ALONG, across: ACROSS);
+
+    float32 plainHigh = 0.0;
+    float32 plain = slideOver(ground: joined, lower: 0.0, floorHas: false, crateHas: false, highest: ref plainHigh);
+    run.check(name: "edges: enhanced internal edge removal is off unless asked for, as Jolt leaves it, and a crate is caught on the seams of a floor of slabs",
+        ok: flat > 7.0 && plain < flat * 0.8, why: "it went ${plain} m, ${flat} on one box, as high as ${plainHigh}");
+
+    float32 floorHigh = 0.0;
+    float32 byFloor = slideOver(ground: joined, lower: 0.0, floorHas: true, crateHas: false, highest: ref floorHigh);
+    run.check(name: "edges: with it on the floor's body, a crate slides over the slabs as far as over one box, lifted by none",
+        ok: near(a: byFloor, b: flat, within: flat * 0.02) && floorHigh < 0.505,
+        why: "it went ${byFloor} m, ${flat} on one box, as high as ${floorHigh}");
+
+    float32 crateHigh = 0.0;
+    float32 byCrate = slideOver(ground: joined, lower: 0.0, floorHas: false, crateHas: true, highest: ref crateHigh);
+    run.check(name: "edges: with it on the crate alone, Jolt applies it to the two all the same",
+        ok: near(a: byCrate, b: flat, within: flat * 0.02) && crateHigh < 0.505,
+        why: "it went ${byCrate} m, ${flat} on one box, as high as ${crateHigh}");
+
+    float32 partsHigh = 0.0;
+    Shape parts = slabParts();
+    float32 byParts = slideOver(ground: parts, lower: 0.0, floorHas: true, crateHas: false, highest: ref partsHigh);
+    run.check(name: "edges: with it on, a body of a shape a slab is slid over as one box is",
+        ok: near(a: byParts, b: flat, within: flat * 0.02) && partsHigh < 0.505,
+        why: "it went ${byParts} m, ${flat} on one box, as high as ${partsHigh}");
+
+    float32 slowed = slowestStep(ground: joined, has: false);
+    float32 even = slowestStep(ground: joined, has: true);
+    run.check(name: "edges: a character's own setting, off as Jolt leaves it, walks it over the slabs at the speed it asks, where without it their seams slow it",
+        ok: slowed < 2.98 && even > 2.995, why: "its slowest step is ${slowed} m/s without it and ${even} with it, of 3");
+}

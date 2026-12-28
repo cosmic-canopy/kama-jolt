@@ -62,6 +62,9 @@ type value BodyCreationSettings {
     public uint32 objectLayer;
     public float32 friction;      // Jolt's default, 0.2
     public float32 restitution;   // Jolt's default, 0: no bounce
+    // Extra effort to leave out contacts with the edges inside one body, its triangles' or its shapes' seams, which stop or
+    // throw what slides over them. Jolt applies it to two bodies when either has it. Jolt's default, false.
+    public bool enhancedInternalEdgeRemoval;
     public Optional<float32> mass;
 
     public ctor of(F32Vec3 position, F32Quat rotation, MotionType motionType, uint32 objectLayer)
@@ -72,6 +75,7 @@ type value BodyCreationSettings {
         this.objectLayer = objectLayer;
         this.friction = 0.2;
         this.restitution = 0.0;
+        this.enhancedInternalEdgeRemoval = false;
         this.mass = Optional::None;
     }
 }

@@ -32,6 +32,7 @@ export {
     JPH_MeshShapeSettings_Create2, JPH_MeshShapeSettings_CreateShape,
     JPH_BodyCreationSettings_Create3, JPH_BodyCreationSettings_Destroy,
     JPH_BodyCreationSettings_SetFriction, JPH_BodyCreationSettings_SetRestitution,
+    JPH_BodyCreationSettings_SetEnhancedInternalEdgeRemoval,
     JPH_BodyInterface_CreateAndAddBody, JPH_BodyInterface_RemoveAndDestroyBody,
     JPH_BodyInterface_GetPosition, JPH_BodyInterface_GetRotation,
     JPH_BodyInterface_GetLinearVelocity, JPH_BodyInterface_GetAngularVelocity,
@@ -268,6 +269,7 @@ extern fn UnsafePtr JPH_BodyCreationSettings_Create3(UnsafeConstPtr shape, Unsaf
 extern fn void JPH_BodyCreationSettings_Destroy(UnsafePtr settings);
 extern fn void JPH_BodyCreationSettings_SetFriction(UnsafePtr settings, float32 value);
 extern fn void JPH_BodyCreationSettings_SetRestitution(UnsafePtr settings, float32 value);
+extern fn void JPH_BodyCreationSettings_SetEnhancedInternalEdgeRemoval(UnsafePtr settings, bool value);
 
 extern fn uint32 JPH_BodyInterface_CreateAndAddBody(UnsafePtr bodyInterface, UnsafeConstPtr settings, JPH_Activation activationMode);
 extern fn void JPH_BodyInterface_RemoveAndDestroyBody(UnsafePtr bodyInterface, uint32 bodyID);

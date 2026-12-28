@@ -154,6 +154,15 @@ kinematic body refused a mesh to weigh, taking it with its mass left alone, and 
 natively in debug, none failed. Left in the row: the cylinder, the height field, a box's convex radius below 0.05 m, a
 mutable compound changed in place, and the cases for a character's settings against a mesh.
 
+**A body slides over the edges inside another (2026-12-28, the Windows box, on kyoten's pin 0.9.1232), for kyoten's
+KYR-10 part 4,** in 0.1.3, not yet published (JOLT-19): `BodyCreationSettings.enhancedInternalEdgeRemoval`, Jolt's
+`mEnhancedInternalEdgeRemoval`, off as Jolt leaves it. A crate sent at 6 m/s over 160 slabs side by side in one mesh, its
+vertices joined, goes 4.72 m where it goes 8.29 m on one box, and 8.29 m with the setting on the floor or on the crate.
+5 cases, 3 red on a setting not handed to Jolt; the other two hold what stood, that it is off by default and that a
+character's own setting, which no case held until now (JOLT-3's note), walks it at 3 m/s where the seams slow it to 2.96.
+The gate green: 332 cases natively and 331 on wasm, debug and release, the 22 panics on every leg, `SCENE_HASH`
+unmoved. Left in JOLT-3's row, beside the shapes: cases for a character's back-face mode and hit reduction.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,
@@ -428,7 +437,7 @@ build that tested every layer at each query took 20,000 rays over one group 25.8
   a set's broad-phase filter taking every tree, since its object-layer filter decides each body; and a `LayerSet`
   keeping a layer twice, which changes no answer, only the set's size; and the depth the seam writes for a ray, which
   `castRay` never reads. For characters: a
-  character's back-face mode and enhanced internal edge removal, and its hit reduction's angle, matter only against a
+  character's back-face mode, and its hit reduction's angle, matter only against a
   triangle mesh or a height field, which the package could not make until 2026-12-19, when the triangle mesh came, so
   cases against a mesh can hold them now (§ Where things stand): Jolt reduces a character's hits only past
   `maxNumHits` on one body. And the order in which a dropped system frees its crowd and itself: the crowd holds its

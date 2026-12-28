@@ -3,6 +3,14 @@
 All notable changes to `@kama/jolt`. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `BodyCreationSettings.enhancedInternalEdgeRemoval` (JOLT-18), Jolt's `mEnhancedInternalEdgeRemoval`, off as Jolt
+  leaves it: a body sliding over the edges inside another, between its triangles or its shapes, is not caught on them.
+  Jolt applies it to two bodies when either has it.
+
 ## [0.1.2] — 2026-12-27
 
 ### Added
