@@ -155,7 +155,7 @@ natively in debug, none failed. Left in the row: the cylinder, the height field,
 mutable compound changed in place, and the cases for a character's settings against a mesh.
 
 **A body slides over the edges inside another (2026-12-28, the Windows box, on kyoten's pin 0.9.1232), for kyoten's
-KYR-10 part 4,** in 0.1.3, not yet published (JOLT-19): `BodyCreationSettings.enhancedInternalEdgeRemoval`, Jolt's
+KYR-10 part 4,** in 0.1.3, published 2026-12-28 (JOLT-19, retired): `BodyCreationSettings.enhancedInternalEdgeRemoval`, Jolt's
 `mEnhancedInternalEdgeRemoval`, off as Jolt leaves it. A crate sent at 6 m/s over 160 slabs side by side in one mesh, its
 vertices joined, goes 4.72 m where it goes 8.29 m on one box, and 8.29 m with the setting on the floor or on the crate.
 5 cases, 3 red on a setting not handed to Jolt; the other two hold what stood, that it is off by default and that a
