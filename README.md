@@ -13,7 +13,7 @@ x86-64, Windows x86-64 and macOS arm64, natively and on wasm under node. Needs *
 ## Using it
 
 ```json
-"dependencies": { "@kama/jolt": { "version": "^0.1.3" } },
+"dependencies": { "@kama/jolt": { "version": "^0.1.4" } },
 "debug": { "optimize": ["jolt"] }
 ```
 

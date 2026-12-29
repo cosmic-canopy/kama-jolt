@@ -3,6 +3,16 @@
 All notable changes to `@kama/jolt`. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Shape.subShapeIdBits()` (JOLT-20), Jolt's `GetSubShapeIDBitsRecursive`: how many bits number every part of a shape, so
+  a program gathering parts reads whether another fits in Jolt's 32 before it makes the compound.
+- `Shape.boxWith(halfExtent, convexRadius)` and `Shape.convexHullWith(points, maxConvexRadius)` (JOLT-22): how round their
+  edges are to Jolt's collision tests, 0 for sharp ones, so boxes or hulls side by side in one body leave no groove between
+  them; and a box as thin as asked. `box` and `convexHull` round by Jolt's 0.05 m, as before.
+
 ## [0.1.3] — 2026-12-28
 
 ### Added

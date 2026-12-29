@@ -23,7 +23,7 @@ export {
     JPH_PhysicsSystem_OptimizeBroadPhase, JPH_PhysicsSystem_GetBodyInterface, JPH_PhysicsSystem_SetGravity,
     JPH_PhysicsSystem_GetNumBodies,
     JPH_BoxShape_Create, JPH_SphereShape_Create, JPH_CapsuleShape_Create, JPH_Shape_Destroy,
-    JPH_ShapeType, JPH_Shape_GetType, JPH_Shape_GetSubType, JPH_BodyInterface_GetShape, JPH_ShapeSettings_Destroy, JPH_CompoundShapeSettings_AddShape2,
+    JPH_ShapeType, JPH_Shape_GetType, JPH_Shape_GetSubType, JPH_Shape_GetSubShapeIDBitsRecursive, JPH_BodyInterface_GetShape, JPH_ShapeSettings_Destroy, JPH_CompoundShapeSettings_AddShape2,
     JPH_StaticCompoundShapeSettings_Create, JPH_StaticCompoundShape_Create,
     JPH_MutableCompoundShapeSettings_Create, JPH_MutableCompoundShape_Create, JPH_RotatedTranslatedShape_Create,
     JPH_ScaledShape_Create, JPH_Shape_IsValidScale,
@@ -249,6 +249,7 @@ extern fn JPH_ShapeType JPH_Shape_GetType(UnsafeConstPtr shape);
 // A JPH_ShapeSubType, which comes back as the int32 it is: joltc's header lists Jolt's sub types up to SoftBody, and Jolt
 // numbers more after them (EShapeSubType), the empty shape among them.
 extern fn int32 JPH_Shape_GetSubType(UnsafeConstPtr shape);
+extern fn uint32 JPH_Shape_GetSubShapeIDBitsRecursive(UnsafeConstPtr shape);
 extern fn void JPH_ShapeSettings_Destroy(UnsafePtr settings);
 extern fn void JPH_CompoundShapeSettings_AddShape2(UnsafePtr settings, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr shape, uint32 userData);
 extern fn UnsafePtr JPH_StaticCompoundShapeSettings_Create();

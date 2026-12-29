@@ -8,10 +8,10 @@ tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its 
 no fixed count, and its job system; box, sphere and capsule shapes and their density, static and mutable compounds of
 them, a shape moved and turned, or scaled, and the empty shape; static, kinematic and dynamic bodies, a mass given or computed,
 each moved by a kinematic move, a teleport, a velocity set or a push, moved to another layer, or given another shape, and not caught on the edges inside another;
-Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 332 cases hold it
-natively (debug and release) and 331 on wasm under node (debug and release). A fixed scene's hash is equal on every
+Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 338 cases hold it
+natively (debug and release) and 337 on wasm under node (debug and release). A fixed scene's hash is equal on every
 leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10), and as 0.1.1, the moving
-bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22), and as 0.1.2, the scaled shape (2026-12-27), and as 0.1.3, the edges inside a body not caught on (2026-12-28).
+bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22), and as 0.1.2, the scaled shape (2026-12-27), and as 0.1.3, the edges inside a body not caught on (2026-12-28); 0.1.4 is not published yet.
 
 ## Using it
 
@@ -105,9 +105,11 @@ a shape may be dropped once they are made, and one shape may serve any number.
 | | refuses, as `ShapeFailed` |
 |---|---|
 | `ctor Result<Shape, PhysicsError> box(F32Vec3 halfExtent)` | a half extent not above 0.05 m on every axis, Jolt's convex radius, or not finite |
+| `ctor Result<Shape, PhysicsError> boxWith(F32Vec3 halfExtent, float32 convexRadius)` | a radius below 0, or a half extent not above it on every axis, or either not finite |
 | `ctor Result<Shape, PhysicsError> sphere(float32 radius)` | a radius not above 0, or not finite |
 | `ctor Result<Shape, PhysicsError> capsule(float32 halfHeightOfCylinder, float32 radius)` | either not above 0, or not finite: a capsule of no height is a sphere, which `sphere` makes |
 | `ctor Result<Shape, PhysicsError> convexHull(ConstView<F32Vec3> points)` | a point not finite, before Jolt sees it; and as Jolt refuses it, fewer than three points, points on one line, or a hull it cannot build within its tolerance |
+| `ctor Result<Shape, PhysicsError> convexHullWith(ConstView<F32Vec3> points, float32 maxConvexRadius)` | a radius below 0, or not finite; and what `convexHull` refuses |
 | `ctor Result<Shape, PhysicsError> mesh(ConstView<F32Vec3> vertices, ConstView<uint32> indices)` | indices not three to a triangle, an index past the vertices, or a vertex not finite, before Jolt sees them; and as Jolt refuses it, no triangle left once it drops each degenerate or repeated one, or a mesh too big for its sub shape ids |
 
 A capsule stands about its centre along Y, its whole height 2 × (`halfHeightOfCylinder` + `radius`).
@@ -148,6 +150,16 @@ keeps what it was made with, so a density set later changes only the bodies made
 `Capsule`, `ConvexHull`, `StaticCompound`, `MutableCompound`, `RotatedTranslated`, `Scaled`, `Mesh` or `Empty`. `ShapeSubType`
 names each kind of shape the package makes, one more with each it learns to make, so it is `@nonExhaustive`. A static
 compound of one part reads as what Jolt makes of it: the part, or the part moved and turned.
+
+**How round an edge is.** Jolt rounds a box's and a hull's edges for its collision tests by a convex radius, 0.05 m unless
+`boxWith` or `convexHullWith` is given another, the shape's size unchanged. Where two of one body meet, rounded edges leave
+a groove that `enhancedInternalEdgeRemoval` does not take for a seam: a character asked to walk at 3 m/s is slowed to 2.95
+there, and a turned crate can be lifted. With a radius of 0 neither is. On a body each, sharp edges catch more, not less.
+
+**How many parts fit.** `fn uint32 subShapeIdBits()` is Jolt's `GetSubShapeIDBitsRecursive`: how many bits number every
+part of the shape, the parts inside its parts too. A convex shape takes none, a mesh those its triangles need (21 for
+100,000 of them), a compound of `n` parts 32 less the leading zeros of `n - 1`, beside the most any one part takes, and
+a scaled or moved shape its inner shape's. Jolt makes no compound past 32, refused as `ShapeFailed`.
 
 ## Bodies
 

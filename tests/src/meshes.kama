@@ -12,6 +12,7 @@ import {
     jolt::Layers,
     jolt::Shape,
     jolt::ShapeSubType,
+    jolt::StaticCompoundShapeSettings,
     jolt::BodyId,
     jolt::BodyCreationSettings,
     jolt::MotionType,
@@ -86,6 +87,17 @@ fn DynamicArray<uint32> squareIndices() {
 
 fn Shape meshOf(const ref DynamicArray<F32Vec3> vertices, const ref DynamicArray<uint32> indices) {
     return makeShape(r: Shape.mesh(vertices: vertices.view(), indices: indices.view()));
+}
+
+// The bits a static compound of `count` parts takes, the last of them `part` and each before it `more`, 3 m apart.
+fn uint32 compoundBits(const ref Shape part, const ref Shape more, int32 count) {
+    StaticCompoundShapeSettings parts = StaticCompoundShapeSettings.make();
+    for (int32 i = 1; i < count; i = i + 1) {
+        parts.addShape(position: at(x: cast<float32>(i) * 3.0, y: 0.0, z: 0.0), rotation: F32Quat.identity(), shape: more);
+    }
+    parts.addShape(position: F32Vec3.zero(), rotation: F32Quat.identity(), shape: part);
+    Shape all = makeShape(r: Shape.staticCompound(settings: give parts));
+    return all.subShapeIdBits();
 }
 
 fn bool made(Result<Shape, PhysicsError> r) {
@@ -364,5 +376,22 @@ fn void meshCases(ref Run run) {
             ok: hull.subType() == ShapeSubType::ConvexHull && ground.subType() == ShapeSubType::Mesh
                 && readsAs(kind: hb, want: ShapeSubType::ConvexHull) && readsAs(kind: gb, want: ShapeSubType::Mesh),
             why: "the shapes read ${hn} and ${gn}, their bodies ${hbn} and ${gbn}");
+    }
+
+    // ---- how many bits name a shape's parts ----------------------------------------------------------------------------
+    {
+        Shape hull = hullOf(points: corners(h: 1.0));
+        Shape ground = meshOf(vertices: squareVertices(y0: 0.0, y1: 0.0), indices: squareIndices());
+        Shape twice = makeShape(r: Shape.scaled(scale: at(x: 2.0, y: 1.0, z: 3.0), shape: ground));
+        uint32 h = hull.subShapeIdBits();
+        uint32 g = ground.subShapeIdBits();
+        uint32 s = twice.subShapeIdBits();
+        run.check(name: "subShapeIdBits: a hull takes none, a mesh those that number its triangles, and a scaled mesh the mesh's",
+            ok: h == 0 && g > 0 && g < 32 && s == g, why: "hull ${h}, mesh ${g}, scaled ${s}");
+        uint32 two = compoundBits(part: hull, more: hull, count: 2);
+        uint32 five = compoundBits(part: hull, more: hull, count: 5);
+        uint32 mixed = compoundBits(part: ground, more: hull, count: 5);
+        run.check(name: "subShapeIdBits: a compound takes the bits that number its parts, 1 for two and 3 for five, beside the most any one of them takes",
+            ok: two == 1 && five == 3 && mixed == g + 3, why: "two hulls ${two}, five ${five}, a mesh of ${g} and four hulls ${mixed}");
     }
 }

@@ -163,6 +163,19 @@ character's own setting, which no case held until now (JOLT-3's note), walks it 
 The gate green: 332 cases natively and 331 on wasm, debug and release, the 22 panics on every leg, `SCENE_HASH`
 unmoved. Left in JOLT-3's row, beside the shapes: cases for a character's back-face mode and hit reduction.
 
+**How many bits number a shape's parts, read (JOLT-20, 2026-12-29, the Windows box, on kyoten's pin 0.9.1232), for
+kyoten's KYR-10 part 4,** in 0.1.4, not published yet (JOLT-21): `Shape.subShapeIdBits()`, Jolt's
+`GetSubShapeIDBitsRecursive`. kyoten gathers a static body's shapes and makes them one compound once, and refuses one
+that would pass Jolt's 32 bits as it is given, where its entity can be named. 2 cases.
+
+**How round a box's and a hull's edges are (JOLT-22, the same day), for the same,** in 0.1.4 too: `Shape.boxWith` and
+`Shape.convexHullWith`, a convex radius each. **Measured in C++ on Jolt 5.6.0 first** (kyoten's `.scratch/edge-probe`): over 1 m
+slabs of one body with edge removal on, 18 slides each, rounded boxes and hulls are clean in 18 on a grid and 15 with every
+other row half a slab along, and slow a character to 2.97 m/s of 3; sharp ones are clean in 18 and 18, at 3.00. Jolt's
+collector voids the edges of a face only where a contact's normal is within a degree of it, and over the groove neither
+is. On a body a slab sharp edges are worse, 37% as far at worst against 57%, so `box` keeps Jolt's radius. 4 cases, 338 in
+all natively in debug, none failed. JOLT-3 keeps the cylinder, the height field, and a mutable compound changed in place.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,

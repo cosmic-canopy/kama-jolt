@@ -39,6 +39,7 @@ import {
     jolt::native::JPH_ShapeType,
     jolt::native::JPH_Shape_GetType,
     jolt::native::JPH_Shape_GetSubType,
+    jolt::native::JPH_Shape_GetSubShapeIDBitsRecursive,
     jolt::native::JPH_Quat,
     jolt::native::JPH_ShapeSettings_Destroy,
     jolt::native::JPH_CompoundShapeSettings_AddShape2,
@@ -61,8 +62,8 @@ import {
 
 export { Shape, ShapeSubType, StaticCompoundShapeSettings, MutableCompoundShapeSettings };
 
-// Jolt's default convex radius (JPH_DEFAULT_CONVEX_RADIUS): the rounding a box keeps for its collision tests, so a box's
-// half extent must be above it on every axis.
+// Jolt's default convex radius (JPH_DEFAULT_CONVEX_RADIUS): how round a box's and a hull's edges are to its collision tests,
+// where none is asked for (`boxWith`, `convexHullWith`), so `box`'s half extent must be above it on every axis.
 comptime float32 CONVEX_RADIUS = 0.05;
 
 type resource Shape {
@@ -78,15 +79,22 @@ type resource Shape {
     friend MutableCompoundShapeSettings::addShape[raw];
 
     // A box of half extent `halfExtent` about its centre, each half above 0.05 m, Jolt's convex radius, and finite.
-    public unsafe ctor Result<Shape, PhysicsError> box(F32Vec3 halfExtent)
+    public ctor Result<Shape, PhysicsError> box(F32Vec3 halfExtent)
+    {
+        return Shape.boxWith(halfExtent: halfExtent, convexRadius: CONVEX_RADIUS);
+    }
+
+    // A box whose edges are rounded by `convexRadius` to its collision tests, its size unchanged: 0 for sharp ones, which
+    // leave no groove where two boxes of one body meet. Each half extent must be above it, and it 0 or more and finite.
+    public unsafe ctor Result<Shape, PhysicsError> boxWith(F32Vec3 halfExtent, float32 convexRadius)
     {
         bool started = JPH_Init();
-        if (!(sizeAbove(x: halfExtent.x, least: CONVEX_RADIUS) && sizeAbove(x: halfExtent.y, least: CONVEX_RADIUS)
-              && sizeAbove(x: halfExtent.z, least: CONVEX_RADIUS))) {
+        if (!(roundable(radius: convexRadius) && sizeAbove(x: halfExtent.x, least: convexRadius)
+              && sizeAbove(x: halfExtent.y, least: convexRadius) && sizeAbove(x: halfExtent.z, least: convexRadius))) {
             return Result::Err(error: PhysicsError::ShapeFailed);
         }
         JPH_Vec3 h = JPH_Vec3.of(x: halfExtent.x, y: halfExtent.y, z: halfExtent.z);
-        this.handle = JPH_BoxShape_Create(halfExtent: addr(of: h), convexRadius: CONVEX_RADIUS);
+        this.handle = JPH_BoxShape_Create(halfExtent: addr(of: h), convexRadius: convexRadius);
     }
 
     // A sphere of radius `radius` about its centre, above 0 and finite.
@@ -114,9 +122,17 @@ type resource Shape {
     // not finite, before Jolt sees it, and as Jolt refuses it: fewer than three points, points on one line, or a hull it
     // cannot build within its tolerance. A hull is convex: its density is Jolt's 1,000 kg/m³ until set, and a body that
     // moves weighs the hull's own volume, never its bounds'.
-    public unsafe ctor Result<Shape, PhysicsError> convexHull(ConstView<F32Vec3> points)
+    public ctor Result<Shape, PhysicsError> convexHull(ConstView<F32Vec3> points)
+    {
+        return Shape.convexHullWith(points: points, maxConvexRadius: CONVEX_RADIUS);
+    }
+
+    // `convexHull` rounded by up to `maxConvexRadius`, 0 for sharp edges, as `boxWith`'s are. Refused as `convexHull` is,
+    // and for a radius below 0 or not finite.
+    public unsafe ctor Result<Shape, PhysicsError> convexHullWith(ConstView<F32Vec3> points, float32 maxConvexRadius)
     {
         bool started = JPH_Init();
+        if (!roundable(radius: maxConvexRadius)) { return Result::Err(error: PhysicsError::ShapeFailed); }
         Optional<uint32> counted = try cast<uint32>(points.length());
         uint32 count = 0;
         match (counted) {
@@ -132,7 +148,7 @@ type resource Shape {
             i = i + 1;
         }
         UnsafePtr settings = JPH_ConvexHullShapeSettings_Create(points: held.dataPtr(), pointsCount: count,
-            maxConvexRadius: CONVEX_RADIUS);
+            maxConvexRadius: maxConvexRadius);
         UnsafePtr made = JPH_ConvexHullShapeSettings_CreateShape(settings: settings);
         JPH_ShapeSettings_Destroy(settings: settings);
         if (made == null) { return Result::Err(error: PhysicsError::ShapeFailed); }
@@ -264,6 +280,13 @@ type resource Shape {
     // itself where it is at its origin, unturned, and a shape moved and turned where it is not.
     public unsafe const fn ShapeSubType subType() { return Shape::subTypeAt(handle: this.handle); }
 
+    // How many bits Jolt takes to number every part of this shape, the parts inside its parts too: Jolt's
+    // `GetSubShapeIDBitsRecursive`. A convex shape takes none; a mesh, those its triangles need; a compound, the bits that
+    // number its own parts, 32 less the leading zeros of their count less one, beside the most any one of them takes; a
+    // scaled or moved shape, its inner shape's. A shape past 32 is one Jolt makes no compound of, refused as `ShapeFailed`,
+    // so a program that gathers parts reads whether another fits before it makes the compound.
+    public unsafe const fn uint32 subShapeIdBits() { return JPH_Shape_GetSubShapeIDBitsRecursive(shape: this.handle); }
+
     // The sub type of the shape at `handle`, as Jolt numbers them (EShapeSubType). One this package makes no shape of is
     // a broken pin of Jolt, never a program's input, so it panics.
     static unsafe fn ShapeSubType subTypeAt(UnsafeConstPtr handle)
@@ -295,6 +318,9 @@ fn bool finite(F32Vec3 v)
     F32Vec3 d = v - v;
     return d.x == 0.0 && d.y == 0.0 && d.z == 0.0;
 }
+
+// Whether a convex radius is 0 or more and finite, as `sizeAbove` tells it.
+fn bool roundable(float32 radius) { return radius == 0.0 || sizeAbove(x: radius, least: 0.0); }
 
 // Whether a size is above `least` and finite. Infinity minus itself is not a number, as is NaN minus itself, so `d` is 0
 // only for a finite `x`; and a NaN is above nothing.

@@ -6,6 +6,8 @@
 import {
     std::math::F32Vec3,
     std::math::F32Quat,
+    std::math::sin,
+    std::math::cos,
     std::collections::DynamicArray,
     jolt::PhysicsSystem,
     jolt::Shape,
@@ -84,6 +86,49 @@ fn Shape slabParts() {
     return makeShape(r: Shape.staticCompound(settings: give parts));
 }
 
+// How a slab of a compound is made: a box or its corners' hull, its edges rounded by Jolt's own radius or by none.
+type enum Slab { RoundBox, SharpBox, RoundHull, SharpHull }
+
+// One slab, 1 m square and 0.2 m deep about its centre, made as `how` says.
+fn Shape slabOf(Slab how) {
+    F32Vec3 half = at(x: 0.5, y: DEEP * 0.5, z: 0.5);
+    DynamicArray<F32Vec3> points = DynamicArray.empty();
+    for (int32 i = 0; i < 8; i = i + 1) {
+        points.add(item: at(x: i % 2 == 0 ? half.x : 0.0 - half.x, y: i % 4 < 2 ? half.y : 0.0 - half.y, z: i < 4 ? half.z : 0.0 - half.z));
+    }
+    match (how) {
+        case RoundBox: { return makeShape(r: Shape.box(halfExtent: half)); }
+        case SharpBox: { return makeShape(r: Shape.boxWith(halfExtent: half, convexRadius: 0.0)); }
+        case RoundHull: { return makeShape(r: Shape.convexHull(points: points.view())); }
+        case SharpHull: { return makeShape(r: Shape.convexHullWith(points: points.view(), maxConvexRadius: 0.0)); }
+    };
+}
+
+// The floor as a compound of those, every other row half a slab along when `staggered`.
+fn Shape convexParts(Slab how, bool staggered) {
+    Shape one = slabOf(how: how);
+    StaticCompoundShapeSettings parts = StaticCompoundShapeSettings.make();
+    for (int32 z = 0; z < ACROSS; z = z + 1) {
+        float32 along = staggered && z % 2 == 1 ? 0.5 : 0.0;
+        for (int32 x = 0; x < ALONG; x = x + 1) {
+            parts.addShape(position: at(x: cast<float32>(x) + 0.5 - cast<float32>(ALONG) * 0.5 + along, y: 0.0 - DEEP * 0.5, z: cast<float32>(z) - 0.5),
+                           rotation: F32Quat.identity(), shape: one);
+        }
+    }
+    return makeShape(r: Shape.staticCompound(settings: give parts));
+}
+
+// Whether `boxWith` and `convexHullWith` refuse a slab rounded by `radius`.
+fn bool bothRefuse(float32 radius) {
+    DynamicArray<F32Vec3> points = DynamicArray.empty();
+    points.add(item: at(x: 0.0, y: 0.0, z: 0.0));
+    points.add(item: at(x: 1.0, y: 0.0, z: 0.0));
+    points.add(item: at(x: 0.0, y: 1.0, z: 0.0));
+    points.add(item: at(x: 0.0, y: 0.0, z: 1.0));
+    return Shape.boxWith(halfExtent: at(x: 1.0, y: 1.0, z: 1.0), convexRadius: radius).isErr()
+        && Shape.convexHullWith(points: points.view(), maxConvexRadius: radius).isErr();
+}
+
 // One box where the slabs are.
 fn Shape wholeFloor() {
     return makeShape(r: Shape.box(halfExtent: at(x: cast<float32>(ALONG) * 0.5, y: 0.5, z: 5.0)));
@@ -92,12 +137,17 @@ fn Shape wholeFloor() {
 // How far a 1 m crate resting on `ground`, whose body is `lower` m below height 0, goes along X once sent at 6 m/s, and
 // how high its centre rises on the way: `floorHas` and `crateHas` say which of the two bodies has the setting.
 fn float32 slideOver(const ref Shape ground, float32 lower, bool floorHas, bool crateHas, ref float32 highest) {
+    return slideAt(ground: ground, lower: lower, floorHas: floorHas, crateHas: crateHas, z: 0.3, turn: 0.0, highest: ref highest);
+}
+// The same, from `z` across the floor, the crate turned about Y by `turn` radians.
+fn float32 slideAt(const ref Shape ground, float32 lower, bool floorHas, bool crateHas, float32 z, float32 turn, ref float32 highest) {
     PhysicsSystem system = falling();
     BodyCreationSettings under = staticAt(position: at(x: 0.0, y: 0.0 - lower, z: 0.0), layer: 0);
     if (floorHas) { under.enhancedInternalEdgeRemoval = true; }
     BodyId floorBody = addBody(system: ref system, shape: ground, settings: under);
     Shape crate = makeShape(r: Shape.box(halfExtent: at(x: 0.5, y: 0.5, z: 0.5)));
-    BodyCreationSettings over = dynamicAt(position: at(x: -9.3, y: 0.5, z: 0.3), layer: 1);
+    BodyCreationSettings over = dynamicAt(position: at(x: -9.3, y: 0.5, z: z), layer: 1);
+    over.rotation = F32Quat.of(x: 0.0, y: sin(x: turn * 0.5), z: 0.0, w: cos(x: turn * 0.5));
     if (crateHas) { over.enhancedInternalEdgeRemoval = true; }
     BodyId b = addBody(system: ref system, shape: crate, settings: over);
     steps(system: ref system, n: 30);
@@ -169,4 +219,37 @@ fn void internalEdgeCases(ref Run run) {
     float32 even = slowestStep(ground: joined, has: true);
     run.check(name: "edges: a character's own setting, off as Jolt leaves it, walks it over the slabs at the speed it asks, where without it their seams slow it",
         ok: slowed < 2.98 && even > 2.995, why: "its slowest step is ${slowed} m/s without it and ${even} with it, of 3");
+
+    // A box's and a hull's rounded edges leave a groove where two of them meet, which the setting does not take for a seam.
+    float32 roundBoxes = slowestStep(ground: convexParts(how: Slab::RoundBox, staggered: false), has: true);
+    float32 sharpBoxes = slowestStep(ground: convexParts(how: Slab::SharpBox, staggered: false), has: true);
+    run.check(name: "edges: a character walks over boxes of one body at the speed it asks where `boxWith` leaves their edges sharp, and is slowed by the grooves of rounded ones",
+        ok: roundBoxes < 2.98 && sharpBoxes > 2.995, why: "its slowest step is ${roundBoxes} m/s over round ones and ${sharpBoxes} over sharp, of 3");
+    float32 roundHulls = slowestStep(ground: convexParts(how: Slab::RoundHull, staggered: false), has: true);
+    float32 sharpHulls = slowestStep(ground: convexParts(how: Slab::SharpHull, staggered: false), has: true);
+    run.check(name: "edges: and over hulls the same, where `convexHullWith` leaves theirs sharp",
+        ok: roundHulls < 2.98 && sharpHulls > 2.995, why: "its slowest step is ${roundHulls} m/s over round ones and ${sharpHulls} over sharp, of 3");
+
+    // Turned, the crate's corner comes down in the groove between two rows.
+    float32 turnedHigh = 0.0;
+    float32 turned = slideAt(ground: whole, lower: 0.5, floorHas: false, crateHas: false, z: 0.47, turn: 0.4, highest: ref turnedHigh);
+    float32 roundHigh = 0.0;
+    float32 round = slideAt(ground: convexParts(how: Slab::RoundBox, staggered: true), lower: 0.0, floorHas: true, crateHas: false, z: 0.47, turn: 0.4, highest: ref roundHigh);
+    float32 boxHigh = 0.0;
+    float32 box = slideAt(ground: convexParts(how: Slab::SharpBox, staggered: true), lower: 0.0, floorHas: true, crateHas: false, z: 0.47, turn: 0.4, highest: ref boxHigh);
+    float32 hullHigh = 0.0;
+    float32 hull = slideAt(ground: convexParts(how: Slab::SharpHull, staggered: true), lower: 0.0, floorHas: true, crateHas: false, z: 0.47, turn: 0.4, highest: ref hullHigh);
+    run.check(name: "edges: a crate turned over rows of sharp boxes or hulls, each row half a slab along, goes as far as over one box, and is lifted by rounded ones",
+        ok: near(a: box, b: turned, within: turned * 0.02) && boxHigh < 0.505 && near(a: hull, b: turned, within: turned * 0.02) && hullHigh < 0.505 && roundHigh > 0.52,
+        why: "it went ${box} m over sharp boxes, as high as ${boxHigh}, ${hull} and ${hullHigh} over sharp hulls, ${round} and ${roundHigh} over round boxes, and ${turned} over one box");
+
+    // A sharp box may be thinner than Jolt's own radius, and a radius is no less than 0, finite, and below a box's halves.
+    float32 zero = 0.0;
+    bool thin = Shape.boxWith(halfExtent: at(x: 1.0, y: 0.01, z: 1.0), convexRadius: 0.0).isErr();
+    bool flush = Shape.boxWith(halfExtent: at(x: 1.0, y: 0.2, z: 1.0), convexRadius: 0.2).isErr();
+    bool below = bothRefuse(radius: -0.01);
+    bool endless = bothRefuse(radius: 1.0 / zero);
+    bool unread = bothRefuse(radius: zero / zero);
+    run.check(name: "boxWith, convexHullWith: a sharp box may be 0.02 m thin, and a radius below 0, not finite, or no less than a half extent is refused",
+        ok: !thin && flush && below && endless && unread, why: "thin ${thin}, flush ${flush}, below 0 ${below}, endless ${endless}, not a number ${unread}");
 }
