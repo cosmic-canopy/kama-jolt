@@ -11,7 +11,7 @@ each moved by a kinematic move, a teleport, a velocity set or a push, moved to a
 Jolt's `CharacterVirtual`; a ray and a swept shape, by layers or by groups; a step and its report. 338 cases hold it
 natively (debug and release) and 337 on wasm under node (debug and release). A fixed scene's hash is equal on every
 leg, and each of its 22 panics runs on its own on every leg. Published as 0.1.0 (2026-12-10), and as 0.1.1, the moving
-bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22), and as 0.1.2, the scaled shape (2026-12-27), and as 0.1.3, the edges inside a body not caught on (2026-12-28); 0.1.4 is not published yet.
+bodies, the object layers, the compounds, the convex hull and the triangle mesh (2026-12-22), and as 0.1.2, the scaled shape (2026-12-27), and as 0.1.3, the edges inside a body not caught on (2026-12-28), and as 0.1.4, the bits that number a shape's parts and sharp edges for a box and a hull (2026-12-30).
 
 ## Using it
 

@@ -164,7 +164,7 @@ The gate green: 332 cases natively and 331 on wasm, debug and release, the 22 pa
 unmoved. Left in JOLT-3's row, beside the shapes: cases for a character's back-face mode and hit reduction.
 
 **How many bits number a shape's parts, read (JOLT-20, 2026-12-29, the Windows box, on kyoten's pin 0.9.1232), for
-kyoten's KYR-10 part 4,** in 0.1.4, not published yet (JOLT-21): `Shape.subShapeIdBits()`, Jolt's
+kyoten's KYR-10 part 4,** in 0.1.4, published 2026-12-30 (JOLT-21, retired): `Shape.subShapeIdBits()`, Jolt's
 `GetSubShapeIDBitsRecursive`. kyoten gathers a static body's shapes and makes them one compound once, and refuses one
 that would pass Jolt's 32 bits as it is given, where its entity can be named. 2 cases.
 
