@@ -176,6 +176,13 @@ collector voids the edges of a face only where a contact's normal is within a de
 is. On a body a slab sharp edges are worse, 37% as far at worst against 57%, so `box` keeps Jolt's radius. 4 cases, 338 in
 all natively in debug, none failed. JOLT-3 keeps the cylinder, the height field, and a mutable compound changed in place.
 
+**Which part of a body a query met (JOLT-23, 2026-12-31, the Windows box, on kyoten's pin 0.9.1232), for kyoten's ray
+query** (its physics.md § Decided, 2026-12-31, questions 65 and 66), in 0.1.5, not published yet (JOLT-24): `RayHit.part`
+and `ShapeHit.part`, from the sub shape id Jolt's hit carries, which the seam read for the normal and dropped. A place in
+the compound and not Jolt's id, since a program knows its shapes by the order it added them; Jolt keeps that order in a
+static compound too, sorting only its tree. 6 cases, five red on a seam that named none, 344 in all natively in debug, none
+failed.
+
 **The gate is `tools/test.sh`.** On Windows, run it from msys2 UCRT64 (`bash -lic`, so the wasm legs find emcc and
 node) with `KAMA` naming kyoten's pin, set inside that shell: one set in Git Bash never reaches it, and the script then
 falls back to `../kama`'s own build. On macOS, any shell with emsdk's environment (kyoten's AGENTS.kyoten.md § Build,

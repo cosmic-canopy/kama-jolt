@@ -22,6 +22,8 @@
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/Shape/CompoundShape.h>
+#include <Jolt/Physics/Collision/Shape/DecoratedShape.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
 #include <Jolt/Physics/Collision/ObjectLayer.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
@@ -382,6 +384,16 @@ const JPH::NarrowPhaseQuery& narrow_phase(const JPH_PhysicsSystem* system)
 
 JPH::Vec3 jolt_vec3(const JPH_Vec3* v) { return JPH::Vec3(v->x, v->y, v->z); }
 
+// The part of `shape`'s compound that `sub`, a hit's, is in: a shape that moves, turns or scales another adds nothing to
+// a sub shape's id, so it is looked through.
+uint32_t part_of(const JPH::Shape* shape, JPH::SubShapeID sub)
+{
+	while (shape->GetType() == JPH::EShapeType::Decorated) shape = static_cast<const JPH::DecoratedShape*>(shape)->GetInnerShape();
+	if (shape->GetType() != JPH::EShapeType::Compound) return JOLT_SEAM_NO_PART;
+	JPH::SubShapeID rest;
+	return static_cast<const JPH::CompoundShape*>(shape)->GetSubShapeIndexFromID(sub, rest);
+}
+
 } // namespace
 
 extern "C" bool jolt_seam_cast_ray(const JPH_PhysicsSystem* system, const JPH_BroadPhaseLayerInterface* broadPhaseLayers,
@@ -404,7 +416,11 @@ extern "C" bool jolt_seam_cast_ray(const JPH_PhysicsSystem* system, const JPH_Br
 	const JPH::BodyLockInterfaceLocking& locks =
 		*reinterpret_cast<const JPH::BodyLockInterfaceLocking*>(JPH_PhysicsSystem_GetBodyLockInterface(system));
 	JPH::BodyLockRead lock(locks, r.mBodyID);
-	if (lock.Succeeded()) normal = lock.GetBody().GetWorldSpaceSurfaceNormal(r.mSubShapeID2, point);
+	hit->part = JOLT_SEAM_NO_PART;
+	if (lock.Succeeded()) {
+		normal = lock.GetBody().GetWorldSpaceSurfaceNormal(r.mSubShapeID2, point);
+		hit->part = part_of(lock.GetBody().GetShape(), r.mSubShapeID2);
+	}
 	hit->body = r.mBodyID.GetIndexAndSequenceNumber();
 	hit->fraction = r.mFraction;
 	hit->point = jolt_seam_vec3(JPH::Vec3(point));
@@ -433,7 +449,11 @@ extern "C" bool jolt_seam_cast_shape(const JPH_PhysicsSystem* system, const JPH_
 		});
 	if (!met) return false;
 	const JPH::ShapeCastResult& r = closest.mHit;
+	const JPH::BodyLockInterfaceLocking& locks =
+		*reinterpret_cast<const JPH::BodyLockInterfaceLocking*>(JPH_PhysicsSystem_GetBodyLockInterface(system));
+	JPH::BodyLockRead lock(locks, r.mBodyID2);
 	hit->body = r.mBodyID2.GetIndexAndSequenceNumber();
+	hit->part = lock.Succeeded() ? part_of(lock.GetBody().GetShape(), r.mSubShapeID2) : JOLT_SEAM_NO_PART;
 	hit->fraction = r.mFraction;
 	hit->point = jolt_seam_vec3(JPH::Vec3(at + r.mContactPointOn2));
 	hit->normal = jolt_seam_vec3(-r.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero()));

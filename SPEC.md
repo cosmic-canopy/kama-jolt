@@ -281,7 +281,10 @@ of those its `QueryFilter` takes, where the bodies are now. A character is met o
   QueryFilter filter)`**: `shape` placed at `position`, turned by `rotation`, swept along `direction`, Jolt's
   `CastShape` with its default settings, back faces ignored, but for one: a shape that starts inside a body answers
   fraction 0, the deepest point and its depth, so a program can push it out.
-- **`RayHit`**: the `body` met, the `fraction` of the way, the `point`, and the surface's `normal` there.
+- **`RayHit`**: the `body` met and which `part` of it, the `fraction` of the way, the `point`, and the surface's `normal`
+  there. `part` is an `Optional<uint32>`, the place, in the order they were added, of a part of the body's compound, looked
+  for through any shape that moves, turns or scales another, the outer compound's when one holds another; none for a body
+  whose shape is no compound, a compound of one part among them, which Jolt makes as that part's own shape.
   **`ShapeHit`**: the same, the point on the body where they touched and the normal there out of it, and
   `penetrationDepth`, 0 unless the shape started inside the body.
 

@@ -221,6 +221,7 @@ type extern value jolt_seam_filter {
 @generate(zero)
 type extern value jolt_seam_hit {
     public uint32 body;
+    public uint32 part;
     public float32 fraction;
     public JPH_Vec3 point;
     public JPH_Vec3 normal;

@@ -706,7 +706,7 @@ type resource PhysicsSystem {
             objectVsBroadPhase: cast<UnsafeConstPtr>(this.layers.layerVsTree()), filter: addr(of: f), origin: addr(of: o),
             direction: addr(of: d), hit: addr(of: h));
         if (!met) { return Optional::None; }
-        return Optional::Some(value: RayHit.of(body: BodyId.fromRaw(raw: h.body), fraction: h.fraction,
+        return Optional::Some(value: RayHit.of(body: BodyId.fromRaw(raw: h.body), part: partOf(raw: h.part), fraction: h.fraction,
             point: fromJolt(v: h.point), normal: fromJolt(v: h.normal)));
     }
 
@@ -730,7 +730,7 @@ type resource PhysicsSystem {
             shape: cast<UnsafeConstPtr>(shape.raw()), position: addr(of: p), rotation: addr(of: r), direction: addr(of: d),
             hit: addr(of: h));
         if (!met) { return Optional::None; }
-        return Optional::Some(value: ShapeHit.of(body: BodyId.fromRaw(raw: h.body), fraction: h.fraction,
+        return Optional::Some(value: ShapeHit.of(body: BodyId.fromRaw(raw: h.body), part: partOf(raw: h.part), fraction: h.fraction,
             point: fromJolt(v: h.point), normal: fromJolt(v: h.normal), penetrationDepth: h.penetrationDepth));
     }
 
@@ -994,4 +994,10 @@ fn JPH_MotionType joltMotion(MotionType m)
         case Kinematic: { return JPH_MotionType::JPH_MotionType_Kinematic; }
         case Dynamic:   { return JPH_MotionType::JPH_MotionType_Dynamic; }
     };
+}
+
+// The part of a body's compound the seam's hit names, or none, the seam's JOLT_SEAM_NO_PART.
+fn Optional<uint32> partOf(uint32 raw) {
+    if (raw == 0xFFFFFFFF) { return Optional::None; }
+    return Optional::Some(value: raw);
 }

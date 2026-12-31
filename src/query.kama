@@ -118,20 +118,28 @@ type resource QueryFilter {
     }
 }
 
-// The closest body a ray met: the fraction of the ray's length it was met at, the point, and the surface's normal there.
+// Which part of a body a hit met: the place, in the order they were added, of a part of the body's compound, looked for
+// through any shape that moves, turns or scales another, the outer compound's when one holds another. None for a body
+// whose shape is no compound, a compound of one part among them, which Jolt makes as that part's own shape.
+
+// The closest body a ray met, and which of its parts: the fraction of the ray's length it was met at, the point, and the
+// surface's normal there.
 @generate(of)
 type value RayHit {
     public BodyId body;
+    public Optional<uint32> part;
     public float32 fraction;
     public F32Vec3 point;
     public F32Vec3 normal;
 }
 
-// The closest body a swept shape met: the fraction of its path, the point on the body where they touched, the normal
-// there out of the body, and how deep the shape was in it at the start, when it started inside one (`fraction` 0).
+// The closest body a swept shape met, and which of its parts: the fraction of its path, the point on the body where they
+// touched, the normal there out of the body, and how deep the shape was in it at the start, when it started inside one
+// (`fraction` 0).
 @generate(of)
 type value ShapeHit {
     public BodyId body;
+    public Optional<uint32> part;
     public float32 fraction;
     public F32Vec3 point;
     public F32Vec3 normal;

@@ -84,8 +84,13 @@ typedef struct jolt_seam_filter {
 
 // The closest hit of a query: the body, the fraction of the way it was met at, the point in world space, the surface's
 // normal there (a shape cast's points out of the body met), and for a shape cast how deep it was in at the start.
+// `part` is the place, in the order they were added, of the part of the body's compound it met, looked for through any
+// shape that moves, turns or scales another, the outer compound's when one holds another: JOLT_SEAM_NO_PART for a body
+// whose shape is no compound, one of a single part among them, which Jolt makes as that part's own shape.
+#define JOLT_SEAM_NO_PART 0xffffffffu
 typedef struct jolt_seam_hit {
 	uint32_t body;
+	uint32_t part;
 	float    fraction;
 	JPH_Vec3 point;
 	JPH_Vec3 normal;

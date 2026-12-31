@@ -9,6 +9,8 @@ import {
     jolt::PhysicsError,
     jolt::Layers,
     jolt::Shape,
+    jolt::StaticCompoundShapeSettings,
+    jolt::MutableCompoundShapeSettings,
     jolt::BodyId,
     jolt::BodyCreationSettings,
     jolt::MotionType,
@@ -278,8 +280,109 @@ fn void shapeCastCases(ref Run run) {
         why: "hit ${o.hit}, fraction ${o.fraction}, depth ${depth}, normal (${o.normal.x}, ${o.normal.y}, ${o.normal.z}), point x ${o.point.x}");
 }
 
+// The part a hit names, as a number, or -1 for none and -2 for no hit.
+fn int32 partMet(Optional<RayHit> answer) {
+    match (answer) {
+        case Some(value: h): { return match (h.part) { case Some(value: p): cast<int32>(p); case None: -1; }; }
+        case None: { return -2; }
+    };
+}
+
+fn int32 partSwept(Optional<ShapeHit> answer) {
+    match (answer) {
+        case Some(value: h): { return match (h.part) { case Some(value: p): cast<int32>(p); case None: -1; }; }
+        case None: { return -2; }
+    };
+}
+
+// Where part `n` of six stands: far apart, and not in the order they are added, so a tree over them sorts them another way.
+fn F32Vec3 standsAt(int32 n) { return F32Vec3.of(x: cast<float32>((n * 5) % 7) * 3.0, y: 0.0, z: cast<float32>(n % 2) * 4.0); }
+
+// What a ray straight down over each of the six parts of `body` names, "0 1 2 3 4 5" when each names its own.
+fn string partsUnder(const ref PhysicsSystem system, F32Vec3 at) {
+    QueryFilter all = QueryFilter.asLayer(objectLayer: 1);
+    string seen = "";
+    int32 n = 0;
+    while (n < 6) {
+        F32Vec3 over = at + standsAt(n: n) + F32Vec3.of(x: 0.0, y: 10.0, z: 0.0);
+        int32 part = partMet(answer: system.castRay(origin: over, direction: F32Vec3.of(x: 0.0, y: -20.0, z: 0.0), filter: all));
+        seen = n == 0 ? "${part}" : seen + " ${part}";
+        n = n + 1;
+    }
+    return seen;
+}
+
+// Which part of a body a hit met (JOLT-23).
+fn void partCases(ref Run run) {
+    Layers layers = Layers.movingAndStatic();
+    PhysicsSystem system = makeSystem(settings: PhysicsSettings.defaults(), layers: layers);
+    Shape cube = makeShape(r: Shape.box(halfExtent: F32Vec3.of(x: 0.5, y: 0.5, z: 0.5)));
+    QueryFilter all = QueryFilter.asLayer(objectLayer: 1);
+    F32Vec3 down = F32Vec3.of(x: 0.0, y: -20.0, z: 0.0);
+
+    StaticCompoundShapeSettings still = StaticCompoundShapeSettings.make();
+    MutableCompoundShapeSettings moving = MutableCompoundShapeSettings.make();
+    int32 n = 0;
+    while (n < 6) {
+        still.addShape(position: standsAt(n: n), rotation: F32Quat.identity(), shape: cube);
+        moving.addShape(position: standsAt(n: n), rotation: F32Quat.identity(), shape: cube);
+        n = n + 1;
+    }
+    Shape six = makeShape(r: Shape.staticCompound(settings: give still));
+    Shape sixMutable = makeShape(r: Shape.mutableCompound(settings: give moving));
+    F32Vec3 near0 = F32Vec3.of(x: 0.0, y: 1.0, z: 0.0);
+    F32Vec3 near1 = F32Vec3.of(x: 0.0, y: 1.0, z: 100.0);
+    F32Vec3 near2 = F32Vec3.of(x: 0.0, y: 1.0, z: 200.0);
+    F32Vec3 near3 = F32Vec3.of(x: 0.0, y: 1.0, z: 300.0);
+    F32Vec3 near4 = F32Vec3.of(x: 0.0, y: 1.0, z: 400.0);
+    F32Vec3 near5 = F32Vec3.of(x: 0.0, y: 1.0, z: 500.0);
+    BodyId a = addBody(system: ref system, shape: six, settings: staticAt(position: near0, layer: 0));
+    BodyId b = addBody(system: ref system, shape: sixMutable, settings: staticAt(position: near1, layer: 0));
+
+    string inStatic = partsUnder(system: system, at: near0);
+    run.check(name: "query: a ray names the part of a static compound it met, in the order they were added", ok: inStatic == "0 1 2 3 4 5",
+        why: "over parts 0 to 5 it named ${inStatic}");
+    string inMutable = partsUnder(system: system, at: near1);
+    run.check(name: "query: a ray names the part of a mutable compound it met, in the order they were added", ok: inMutable == "0 1 2 3 4 5",
+        why: "over parts 0 to 5 it named ${inMutable}");
+
+    BodyId c = addBody(system: ref system, shape: cube, settings: staticAt(position: near2, layer: 0));
+    StaticCompoundShapeSettings one = StaticCompoundShapeSettings.make();
+    one.addShape(position: F32Vec3.of(x: 3.0, y: 0.0, z: 0.0), rotation: F32Quat.identity(), shape: cube);
+    Shape alone = makeShape(r: Shape.staticCompound(settings: give one));
+    BodyId d = addBody(system: ref system, shape: alone, settings: staticAt(position: near3, layer: 0));
+    int32 ofCube = partMet(answer: system.castRay(origin: near2 + F32Vec3.of(x: 0.0, y: 10.0, z: 0.0), direction: down, filter: all));
+    int32 ofOne = partMet(answer: system.castRay(origin: near3 + F32Vec3.of(x: 3.0, y: 10.0, z: 0.0), direction: down, filter: all));
+    run.check(name: "query: a ray names no part of a body that is no compound, nor of a compound of one part",
+        ok: ofCube == -1 && ofOne == -1, why: "it named ${ofCube} of a cube, and ${ofOne} of a compound of one");
+
+    // The compound scaled, then held beside a cube in another: the outer's part is named, through the scale.
+    Shape scaledSix = makeShape(r: Shape.scaled(scale: F32Vec3.of(x: 1.0, y: 2.0, z: 1.0), shape: six));
+    BodyId e = addBody(system: ref system, shape: scaledSix, settings: staticAt(position: near4, layer: 0));
+    string inScaled = partsUnder(system: system, at: near4);
+    run.check(name: "query: a ray names the part of a compound that is scaled", ok: inScaled == "0 1 2 3 4 5",
+        why: "over parts 0 to 5 it named ${inScaled}");
+    StaticCompoundShapeSettings outer = StaticCompoundShapeSettings.make();
+    outer.addShape(position: F32Vec3.of(x: -5.0, y: 0.0, z: 0.0), rotation: F32Quat.identity(), shape: cube);
+    outer.addShape(position: F32Vec3.zero(), rotation: F32Quat.identity(), shape: six);
+    Shape nested = makeShape(r: Shape.staticCompound(settings: give outer));
+    BodyId f = addBody(system: ref system, shape: nested, settings: staticAt(position: near5, layer: 0));
+    string inNested = partsUnder(system: system, at: near5);
+    run.check(name: "query: a ray names the outer compound's part when one holds another", ok: inNested == "1 1 1 1 1 1",
+        why: "over the parts of the compound inside, the second of two, it named ${inNested}");
+
+    Shape ball = makeShape(r: Shape.sphere(radius: 0.25));
+    int32 swept = partSwept(answer: system.castShape(shape: ball, position: near0 + standsAt(n: 4) + F32Vec3.of(x: 0.0, y: 10.0, z: 0.0),
+        rotation: F32Quat.identity(), direction: down, filter: all));
+    int32 sweptCube = partSwept(answer: system.castShape(shape: ball, position: near2 + F32Vec3.of(x: 0.0, y: 10.0, z: 0.0),
+        rotation: F32Quat.identity(), direction: down, filter: all));
+    run.check(name: "query: a swept shape names the part it met, and none of a body that is no compound", ok: swept == 4 && sweptCube == -1,
+        why: "over part 4 it named ${swept}, and over a cube ${sweptCube}");
+}
+
 fn void queryCases(ref Run run) {
     rayCases(run: ref run);
+    partCases(run: ref run);
     filterCases(run: ref run);
     characterQueryCases(run: ref run);
     shapeCastCases(run: ref run);

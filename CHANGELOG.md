@@ -3,6 +3,13 @@
 All notable changes to `@kama/jolt`. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `RayHit.part` and `ShapeHit.part` (JOLT-23): which part of a body's compound a query met, by the order they were added,
+  read from the sub shape id Jolt answers with, so a program that joins many shapes into one body knows which was hit.
+
 ## [0.1.4] — 2026-12-30
 
 ### Added
