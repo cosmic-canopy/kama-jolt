@@ -29,7 +29,6 @@ and the determinism hash held on every leg ([SPEC.md](SPEC.md)); 0.1.1 published
 
 | id | item | why |
 |---|---|---|
-| JOLT-25 | *Claimed: Windows box, 2027-01-01, every `@kama` package at once.* **kama's `const` rules**: the pin past kama's KR-532, its retired names respelled, kyoten's KYR-107 | [kyoten's row](https://github.com/cosmic-canopy/kyoten/blob/main/docs/ROADMAP.md) |
 | JOLT-3 | **The level's shapes**: cylinder, height field, and a mutable compound changed in place; the compound built (2026-12-18), and the convex hull and the triangle mesh (2026-12-19), and the scaled shape (2026-12-26), and the thin box (2026-12-29) | [detail](ROADMAP_DETAIL.md#shapes) |
 | JOLT-24 | **0.1.5 published**, with the part of a body a query met (built 2026-12-31) | [CHANGELOG.md](CHANGELOG.md) |
 | JOLT-14 | **A motion changed while the program runs**: Jolt's `SetMotionType`, on a body made able to | [detail](ROADMAP_DETAIL.md#motion-changed) |

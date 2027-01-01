@@ -7,7 +7,7 @@ no CMake, so there is nothing to install on any target.
 
 **Status: a physics system, box, sphere and capsule shapes and compounds of them, bodies and how they move, characters,
 rays and swept shapes, and stepping are built.** A fixed scene's result is the same bit for bit natively and on wasm, debug and release. Tested on Linux
-x86-64, Windows x86-64 and macOS arm64, natively and on wasm under node. Needs **kama ≥ 0.9.1165**.
+x86-64, Windows x86-64 and macOS arm64, natively and on wasm under node. Needs **kama ≥ 0.9.1523**.
 [SPEC.md](SPEC.md) is what is built, [ROADMAP.md](ROADMAP.md) what comes next.
 
 ## Using it

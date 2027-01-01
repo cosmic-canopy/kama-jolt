@@ -5,6 +5,12 @@ package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **It needs kama 0.9.1523 or later,** for kama's `const` rules (its KR-532): `ConstView<T>` is spelled
+  `View<const T>` there, and no compiler reads both spellings. The types are the ones they were, so a program
+  that names none of them changes nothing but its compiler.
+
 ### Added
 
 - `RayHit.part` and `ShapeHit.part` (JOLT-23): which part of a body's compound a query met, by the order they were added,

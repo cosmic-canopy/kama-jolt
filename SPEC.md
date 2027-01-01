@@ -4,7 +4,7 @@ What this package **is**, written after each piece lands. Never speculative: wha
 tested. What comes next is [ROADMAP.md](ROADMAP.md), the decided design and its reasons are
 [AGENTS.jolt.md](AGENTS.jolt.md) § Decided, and the history is the git log and [CHANGELOG.md](CHANGELOG.md).
 
-**Where it stands** (2026-12-26, kama 0.9.1165): a physics system, its layers, by a table or by sets of groups with
+**Where it stands** (2027-01-01, kama 0.9.1523): a physics system, its layers, by a table or by sets of groups with
 no fixed count, and its job system; box, sphere and capsule shapes and their density, static and mutable compounds of
 them, a shape moved and turned, or scaled, and the empty shape; static, kinematic and dynamic bodies, a mass given or computed,
 each moved by a kinematic move, a teleport, a velocity set or a push, moved to another layer, or given another shape, and not caught on the edges inside another;
