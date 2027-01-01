@@ -5,10 +5,10 @@
 // and cut to what the package calls. INTERNAL: nothing outside `jolt` imports this module (kama.json gives it
 // `internal` visibility). kama emits no prototype for an `extern fn` (the header's is the only one), so every parameter
 // type below was read off joltc.h, and the read-only direction matters: a `const JPH_Vec3*` input is an
-// `UnsafeConstPtr<JPH_Vec3>`, a `JPH_Vec3*` output an `UnsafePtr<JPH_Vec3>`.
+// `UnsafePtr<const JPH_Vec3>`, a `JPH_Vec3*` output an `UnsafePtr<JPH_Vec3>`.
 //
 // Opaque handles (JPH_PhysicsSystem*, JPH_Shape*, …) are bare `UnsafePtr`, since C converts `void*` to any object
-// pointer, and a handle the header takes as `const T*` is an `UnsafeConstPtr`. Ids (`JPH_BodyID`, `JPH_ObjectLayer`)
+// pointer, and a handle the header takes as `const T*` is an `UnsafePtr<const void>`. Ids (`JPH_BodyID`, `JPH_ObjectLayer`)
 // are `uint32`, a `JPH_BroadPhaseLayer` is `uint8`, and a C enum is a `type extern enum` bound by its constants' names,
 // except `JPH_PhysicsUpdateError`, a bit set, which comes back as the `int32` it is.
 
@@ -146,7 +146,7 @@ type extern value JPH_CharacterBaseSettings {
     public JPH_Plane supportingVolume;
     public float32 maxSlopeAngle;
     public bool enhancedInternalEdgeRemoval;
-    public UnsafeConstPtr shape;
+    public UnsafePtr<const void> shape;
 }
 
 // Bound WITHOUT its first field, `JPH_CharacterBaseSettings base`: `base` is a kama keyword, and a `type extern value`
@@ -169,7 +169,7 @@ type extern value JPH_CharacterVirtualSettings {
     public uint32 maxNumHits;
     public float32 hitReductionCosMaxAngle;
     public float32 penetrationRecoverySpeed;
-    public UnsafeConstPtr innerBodyShape;
+    public UnsafePtr<const void> innerBodyShape;
     public uint32 innerBodyIDOverride;
     public uint32 innerBodyLayer;
 }
@@ -198,9 +198,9 @@ type extern value JPH_CharacterContact {
     public float32 fraction;
     public JPH_MotionType motionTypeB;
     public bool isSensorB;
-    public UnsafeConstPtr characterB;
+    public UnsafePtr<const void> characterB;
     public uint64 userData;
-    public UnsafeConstPtr material;
+    public UnsafePtr<const void> material;
     public bool hadCollision;
     public bool wasDiscarded;
     public bool canPushCharacter;
@@ -212,9 +212,9 @@ type extern value JPH_CharacterContact {
 type extern value jolt_seam_filter {
     public bool asLayer;
     public uint32 layer;
-    public UnsafeConstPtr<uint32> layers;
+    public UnsafePtr<const uint32> layers;
     public uint32 layerCount;
-    public UnsafeConstPtr<uint32> ignored;
+    public UnsafePtr<const uint32> ignored;
     public uint32 ignoredCount;
 }
 
@@ -231,67 +231,67 @@ type extern value jolt_seam_hit {
 // ---- functions -----------------------------------------------------------------------------------------------------
 
 extern fn bool JPH_Init();
-extern fn UnsafePtr JPH_JobSystemThreadPool_Create(UnsafeConstPtr<JobSystemThreadPoolConfig> config);
+extern fn UnsafePtr JPH_JobSystemThreadPool_Create(UnsafePtr<const JobSystemThreadPoolConfig> config);
 extern fn void JPH_JobSystem_Destroy(UnsafePtr jobSystem);
 
-extern fn UnsafePtr JPH_PhysicsSystem_Create(UnsafeConstPtr<JPH_PhysicsSystemSettings> settings);
+extern fn UnsafePtr JPH_PhysicsSystem_Create(UnsafePtr<const JPH_PhysicsSystemSettings> settings);
 extern fn void JPH_PhysicsSystem_Destroy(UnsafePtr system);
 extern fn int32 JPH_PhysicsSystem_Update(UnsafePtr system, float32 deltaTime, int32 collisionSteps, UnsafePtr jobSystem);
 extern fn void JPH_PhysicsSystem_OptimizeBroadPhase(UnsafePtr system);
 extern fn UnsafePtr JPH_PhysicsSystem_GetBodyInterface(UnsafePtr system);
-extern fn void JPH_PhysicsSystem_SetGravity(UnsafePtr system, UnsafeConstPtr<JPH_Vec3> value);
-extern fn uint32 JPH_PhysicsSystem_GetNumBodies(UnsafeConstPtr system);
+extern fn void JPH_PhysicsSystem_SetGravity(UnsafePtr system, UnsafePtr<const JPH_Vec3> value);
+extern fn uint32 JPH_PhysicsSystem_GetNumBodies(UnsafePtr<const void> system);
 
-extern fn UnsafePtr JPH_BoxShape_Create(UnsafeConstPtr<JPH_Vec3> halfExtent, float32 convexRadius);
+extern fn UnsafePtr JPH_BoxShape_Create(UnsafePtr<const JPH_Vec3> halfExtent, float32 convexRadius);
 extern fn UnsafePtr JPH_SphereShape_Create(float32 radius);
 extern fn UnsafePtr JPH_CapsuleShape_Create(float32 halfHeightOfCylinder, float32 radius);
 extern fn void JPH_Shape_Destroy(UnsafePtr shape);
-extern fn JPH_ShapeType JPH_Shape_GetType(UnsafeConstPtr shape);
+extern fn JPH_ShapeType JPH_Shape_GetType(UnsafePtr<const void> shape);
 // A JPH_ShapeSubType, which comes back as the int32 it is: joltc's header lists Jolt's sub types up to SoftBody, and Jolt
 // numbers more after them (EShapeSubType), the empty shape among them.
-extern fn int32 JPH_Shape_GetSubType(UnsafeConstPtr shape);
-extern fn uint32 JPH_Shape_GetSubShapeIDBitsRecursive(UnsafeConstPtr shape);
+extern fn int32 JPH_Shape_GetSubType(UnsafePtr<const void> shape);
+extern fn uint32 JPH_Shape_GetSubShapeIDBitsRecursive(UnsafePtr<const void> shape);
 extern fn void JPH_ShapeSettings_Destroy(UnsafePtr settings);
-extern fn void JPH_CompoundShapeSettings_AddShape2(UnsafePtr settings, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr shape, uint32 userData);
+extern fn void JPH_CompoundShapeSettings_AddShape2(UnsafePtr settings, UnsafePtr<const JPH_Vec3> position, UnsafePtr<const JPH_Quat> rotation, UnsafePtr<const void> shape, uint32 userData);
 extern fn UnsafePtr JPH_StaticCompoundShapeSettings_Create();
-extern fn UnsafePtr JPH_StaticCompoundShape_Create(UnsafeConstPtr settings);
+extern fn UnsafePtr JPH_StaticCompoundShape_Create(UnsafePtr<const void> settings);
 extern fn UnsafePtr JPH_MutableCompoundShapeSettings_Create();
-extern fn UnsafePtr JPH_MutableCompoundShape_Create(UnsafeConstPtr settings);
-extern fn UnsafePtr JPH_RotatedTranslatedShape_Create(UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr shape);
-extern fn UnsafePtr JPH_ScaledShape_Create(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> scale);
-extern fn bool JPH_Shape_IsValidScale(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> scale);
-extern fn UnsafePtr JPH_EmptyShapeSettings_Create(UnsafeConstPtr<JPH_Vec3> centerOfMass);
-extern fn UnsafePtr JPH_EmptyShapeSettings_CreateShape(UnsafeConstPtr settings);
-extern fn UnsafePtr JPH_ConvexHullShapeSettings_Create(UnsafeConstPtr<JPH_Vec3> points, uint32 pointsCount, float32 maxConvexRadius);
-extern fn UnsafePtr JPH_ConvexHullShapeSettings_CreateShape(UnsafeConstPtr settings);
-extern fn UnsafePtr JPH_MeshShapeSettings_Create2(UnsafeConstPtr<JPH_Vec3> vertices, uint32 verticesCount, UnsafeConstPtr<JPH_IndexedTriangle> triangles, uint32 triangleCount);
-extern fn UnsafePtr JPH_MeshShapeSettings_CreateShape(UnsafeConstPtr settings);
+extern fn UnsafePtr JPH_MutableCompoundShape_Create(UnsafePtr<const void> settings);
+extern fn UnsafePtr JPH_RotatedTranslatedShape_Create(UnsafePtr<const JPH_Vec3> position, UnsafePtr<const JPH_Quat> rotation, UnsafePtr<const void> shape);
+extern fn UnsafePtr JPH_ScaledShape_Create(UnsafePtr<const void> shape, UnsafePtr<const JPH_Vec3> scale);
+extern fn bool JPH_Shape_IsValidScale(UnsafePtr<const void> shape, UnsafePtr<const JPH_Vec3> scale);
+extern fn UnsafePtr JPH_EmptyShapeSettings_Create(UnsafePtr<const JPH_Vec3> centerOfMass);
+extern fn UnsafePtr JPH_EmptyShapeSettings_CreateShape(UnsafePtr<const void> settings);
+extern fn UnsafePtr JPH_ConvexHullShapeSettings_Create(UnsafePtr<const JPH_Vec3> points, uint32 pointsCount, float32 maxConvexRadius);
+extern fn UnsafePtr JPH_ConvexHullShapeSettings_CreateShape(UnsafePtr<const void> settings);
+extern fn UnsafePtr JPH_MeshShapeSettings_Create2(UnsafePtr<const JPH_Vec3> vertices, uint32 verticesCount, UnsafePtr<const JPH_IndexedTriangle> triangles, uint32 triangleCount);
+extern fn UnsafePtr JPH_MeshShapeSettings_CreateShape(UnsafePtr<const void> settings);
 
-extern fn UnsafePtr JPH_BodyCreationSettings_Create3(UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, JPH_MotionType motionType, uint32 objectLayer);
+extern fn UnsafePtr JPH_BodyCreationSettings_Create3(UnsafePtr<const void> shape, UnsafePtr<const JPH_Vec3> position, UnsafePtr<const JPH_Quat> rotation, JPH_MotionType motionType, uint32 objectLayer);
 extern fn void JPH_BodyCreationSettings_Destroy(UnsafePtr settings);
 extern fn void JPH_BodyCreationSettings_SetFriction(UnsafePtr settings, float32 value);
 extern fn void JPH_BodyCreationSettings_SetRestitution(UnsafePtr settings, float32 value);
 extern fn void JPH_BodyCreationSettings_SetEnhancedInternalEdgeRemoval(UnsafePtr settings, bool value);
 
-extern fn uint32 JPH_BodyInterface_CreateAndAddBody(UnsafePtr bodyInterface, UnsafeConstPtr settings, JPH_Activation activationMode);
+extern fn uint32 JPH_BodyInterface_CreateAndAddBody(UnsafePtr bodyInterface, UnsafePtr<const void> settings, JPH_Activation activationMode);
 extern fn void JPH_BodyInterface_RemoveAndDestroyBody(UnsafePtr bodyInterface, uint32 bodyID);
 extern fn void JPH_BodyInterface_GetPosition(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> result);
 extern fn void JPH_BodyInterface_GetRotation(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Quat> result);
 extern fn void JPH_BodyInterface_GetLinearVelocity(UnsafePtr bodyInterface, uint32 bodyID, UnsafePtr<JPH_Vec3> velocity);
 extern fn void JPH_BodyInterface_GetAngularVelocity(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> angularVelocity);
-extern fn bool JPH_BodyInterface_IsActive(UnsafeConstPtr bodyInterface, uint32 bodyID);
+extern fn bool JPH_BodyInterface_IsActive(UnsafePtr<const void> bodyInterface, uint32 bodyID);
 extern fn JPH_MotionType JPH_BodyInterface_GetMotionType(UnsafePtr bodyInterface, uint32 bodyID);
 extern fn uint32 JPH_BodyInterface_GetObjectLayer(UnsafePtr bodyInterface, uint32 bodyId);
 extern fn void JPH_BodyInterface_SetObjectLayer(UnsafePtr bodyInterface, uint32 bodyId, uint32 layer);
 // The body's shape, without a reference of its own (joltc gives Jolt's `GetShape` pointer up), null for a body the
 // system does not hold.
-extern fn UnsafeConstPtr JPH_BodyInterface_GetShape(UnsafePtr bodyInterface, uint32 bodyId);
-extern fn void JPH_BodyInterface_SetShape(UnsafePtr bodyInterface, uint32 bodyId, UnsafeConstPtr shape, bool updateMassProperties, JPH_Activation activationMode);
+extern fn UnsafePtr<const void> JPH_BodyInterface_GetShape(UnsafePtr bodyInterface, uint32 bodyId);
+extern fn void JPH_BodyInterface_SetShape(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<const void> shape, bool updateMassProperties, JPH_Activation activationMode);
 // joltc takes a moving body's vectors as `JPH_Vec3*` where it only reads them (its RVec3 is its Vec3 in single
 // precision), so they are `UnsafePtr` here, as the header says.
 extern fn void JPH_BodyInterface_MoveKinematic(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> targetPosition, UnsafePtr<JPH_Quat> targetRotation, float32 deltaTime);
-extern fn void JPH_BodyInterface_SetPositionAndRotation(UnsafePtr bodyInterface, uint32 bodyId, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, JPH_Activation activationMode);
-extern fn void JPH_BodyInterface_SetLinearVelocity(UnsafePtr bodyInterface, uint32 bodyID, UnsafeConstPtr<JPH_Vec3> velocity);
+extern fn void JPH_BodyInterface_SetPositionAndRotation(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<const JPH_Vec3> position, UnsafePtr<const JPH_Quat> rotation, JPH_Activation activationMode);
+extern fn void JPH_BodyInterface_SetLinearVelocity(UnsafePtr bodyInterface, uint32 bodyID, UnsafePtr<const JPH_Vec3> velocity);
 extern fn void JPH_BodyInterface_SetAngularVelocity(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> angularVelocity);
 extern fn void JPH_BodyInterface_AddForce(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> force);
 extern fn void JPH_BodyInterface_AddForce2(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> force, UnsafePtr<JPH_Vec3> point);
@@ -300,7 +300,7 @@ extern fn void JPH_BodyInterface_AddImpulse(UnsafePtr bodyInterface, uint32 body
 extern fn void JPH_BodyInterface_AddImpulse2(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> impulse, UnsafePtr<JPH_Vec3> point);
 extern fn void JPH_BodyInterface_AddAngularImpulse(UnsafePtr bodyInterface, uint32 bodyId, UnsafePtr<JPH_Vec3> angularImpulse);
 extern fn void JPH_ConvexShape_SetDensity(UnsafePtr shape, float32 inDensity);
-extern fn float32 JPH_ConvexShape_GetDensity(UnsafeConstPtr shape);
+extern fn float32 JPH_ConvexShape_GetDensity(UnsafePtr<const void> shape);
 
 extern fn void JPH_CharacterBase_Destroy(UnsafePtr character);
 extern fn UnsafePtr JPH_CharacterVsCharacterCollision_CreateSimple();
@@ -309,15 +309,15 @@ extern fn void JPH_CharacterVsCharacterCollisionSimple_RemoveCharacter(UnsafePtr
 extern fn void JPH_CharacterVsCharacterCollision_Destroy(UnsafePtr listener);
 extern fn void JPH_CharacterVirtual_SetCharacterVsCharacterCollision(UnsafePtr character, UnsafePtr characterVsCharacterCollision);
 extern fn void JPH_CharacterVirtual_GetLinearVelocity(UnsafePtr character, UnsafePtr<JPH_Vec3> velocity);
-extern fn void JPH_CharacterVirtual_SetLinearVelocity(UnsafePtr character, UnsafeConstPtr<JPH_Vec3> velocity);
+extern fn void JPH_CharacterVirtual_SetLinearVelocity(UnsafePtr character, UnsafePtr<const JPH_Vec3> velocity);
 extern fn void JPH_CharacterVirtual_GetPosition(UnsafePtr character, UnsafePtr<JPH_Vec3> position);
-extern fn void JPH_CharacterVirtual_SetPosition(UnsafePtr character, UnsafeConstPtr<JPH_Vec3> position);
+extern fn void JPH_CharacterVirtual_SetPosition(UnsafePtr character, UnsafePtr<const JPH_Vec3> position);
 extern fn void JPH_CharacterVirtual_GetRotation(UnsafePtr character, UnsafePtr<JPH_Quat> rotation);
-extern fn void JPH_CharacterVirtual_SetRotation(UnsafePtr character, UnsafeConstPtr<JPH_Quat> rotation);
-extern fn uint32 JPH_CharacterVirtual_GetInnerBodyID(UnsafeConstPtr character);
-extern fn void JPH_CharacterVirtual_Update(UnsafePtr character, float32 deltaTime, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
-extern fn void JPH_CharacterVirtual_ExtendedUpdate(UnsafePtr character, float32 deltaTime, UnsafeConstPtr<JPH_ExtendedUpdateSettings> settings, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
-extern fn void JPH_CharacterVirtual_RefreshContacts(UnsafePtr character, uint32 layer, UnsafePtr system, UnsafeConstPtr bodyFilter, UnsafeConstPtr shapeFilter);
+extern fn void JPH_CharacterVirtual_SetRotation(UnsafePtr character, UnsafePtr<const JPH_Quat> rotation);
+extern fn uint32 JPH_CharacterVirtual_GetInnerBodyID(UnsafePtr<const void> character);
+extern fn void JPH_CharacterVirtual_Update(UnsafePtr character, float32 deltaTime, uint32 layer, UnsafePtr system, UnsafePtr<const void> bodyFilter, UnsafePtr<const void> shapeFilter);
+extern fn void JPH_CharacterVirtual_ExtendedUpdate(UnsafePtr character, float32 deltaTime, UnsafePtr<const JPH_ExtendedUpdateSettings> settings, uint32 layer, UnsafePtr system, UnsafePtr<const void> bodyFilter, UnsafePtr<const void> shapeFilter);
+extern fn void JPH_CharacterVirtual_RefreshContacts(UnsafePtr character, uint32 layer, UnsafePtr system, UnsafePtr<const void> bodyFilter, UnsafePtr<const void> shapeFilter);
 extern fn void JPH_CharacterVirtual_UpdateGroundVelocity(UnsafePtr character);
 extern fn uint32 JPH_CharacterVirtual_GetNumActiveContacts(UnsafePtr character);
 extern fn void JPH_CharacterVirtual_GetActiveContact(UnsafePtr character, uint32 index, UnsafePtr<JPH_CharacterContact> result);
@@ -328,23 +328,23 @@ extern fn void JPH_CharacterBase_GetGroundVelocity(UnsafePtr character, UnsafePt
 extern fn uint32 JPH_CharacterBase_GetGroundBodyId(UnsafePtr character);
 
 // The package's own seam (csrc/seam/jolt_seam.h): what joltc lacks.
-extern fn int32 jolt_seam_concurrency(UnsafeConstPtr jobSystem);
+extern fn int32 jolt_seam_concurrency(UnsafePtr<const void> jobSystem);
 extern fn uint32 jolt_seam_max_bodies();
 extern fn uint32 jolt_seam_max_body_pairs();
 extern fn uint32 jolt_seam_max_contact_constraints();
 extern fn void jolt_seam_character_virtual_defaults(UnsafePtr<JPH_CharacterBaseSettings> common, UnsafePtr<JPH_CharacterVirtualSettings> settings);
-extern fn UnsafePtr jolt_seam_character_virtual_create(UnsafeConstPtr<JPH_CharacterBaseSettings> common, UnsafeConstPtr<JPH_CharacterVirtualSettings> settings, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, uint64 userData, UnsafePtr system);
+extern fn UnsafePtr jolt_seam_character_virtual_create(UnsafePtr<const JPH_CharacterBaseSettings> common, UnsafePtr<const JPH_CharacterVirtualSettings> settings, UnsafePtr<const JPH_Vec3> position, UnsafePtr<const JPH_Quat> rotation, uint64 userData, UnsafePtr system);
 extern fn void jolt_seam_extended_update_defaults(UnsafePtr<JPH_ExtendedUpdateSettings> settings);
 extern fn void jolt_seam_body_settings_mass(UnsafePtr settings, float32 mass);
-extern fn float32 jolt_seam_shape_mass(UnsafeConstPtr shape);
-extern fn bool jolt_seam_cast_ray(UnsafeConstPtr system, UnsafeConstPtr broadPhaseLayers, UnsafeConstPtr objectLayerPairs, UnsafeConstPtr objectVsBroadPhase, UnsafeConstPtr<jolt_seam_filter> filter, UnsafeConstPtr<JPH_Vec3> origin, UnsafeConstPtr<JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);
+extern fn float32 jolt_seam_shape_mass(UnsafePtr<const void> shape);
+extern fn bool jolt_seam_cast_ray(UnsafePtr<const void> system, UnsafePtr<const void> broadPhaseLayers, UnsafePtr<const void> objectLayerPairs, UnsafePtr<const void> objectVsBroadPhase, UnsafePtr<const jolt_seam_filter> filter, UnsafePtr<const JPH_Vec3> origin, UnsafePtr<const JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);
 extern fn UnsafePtr jolt_seam_layers_create(uint32 trees);
 extern fn void jolt_seam_layers_destroy(UnsafePtr layers);
-extern fn UnsafePtr jolt_seam_layers_trees(UnsafeConstPtr layers);
-extern fn UnsafePtr jolt_seam_layers_pairs(UnsafeConstPtr layers);
-extern fn UnsafePtr jolt_seam_layers_layer_vs_tree(UnsafeConstPtr layers);
+extern fn UnsafePtr jolt_seam_layers_trees(UnsafePtr<const void> layers);
+extern fn UnsafePtr jolt_seam_layers_pairs(UnsafePtr<const void> layers);
+extern fn UnsafePtr jolt_seam_layers_layer_vs_tree(UnsafePtr<const void> layers);
 extern fn void jolt_seam_layers_hand_over(UnsafePtr layers);
-extern fn uint32 jolt_seam_layers_add(UnsafePtr layers, uint8 tree, UnsafeConstPtr<uint32> meets, uint32 count, bool meetsItself);
-extern fn bool jolt_seam_layers_collides(UnsafeConstPtr layers, uint32 a, uint32 b);
-extern fn uint32 jolt_seam_layers_tree(UnsafeConstPtr layers, uint32 layer);
-extern fn bool jolt_seam_cast_shape(UnsafeConstPtr system, UnsafeConstPtr broadPhaseLayers, UnsafeConstPtr objectLayerPairs, UnsafeConstPtr objectVsBroadPhase, UnsafeConstPtr<jolt_seam_filter> filter, UnsafeConstPtr shape, UnsafeConstPtr<JPH_Vec3> position, UnsafeConstPtr<JPH_Quat> rotation, UnsafeConstPtr<JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);
+extern fn uint32 jolt_seam_layers_add(UnsafePtr layers, uint8 tree, UnsafePtr<const uint32> meets, uint32 count, bool meetsItself);
+extern fn bool jolt_seam_layers_collides(UnsafePtr<const void> layers, uint32 a, uint32 b);
+extern fn uint32 jolt_seam_layers_tree(UnsafePtr<const void> layers, uint32 layer);
+extern fn bool jolt_seam_cast_shape(UnsafePtr<const void> system, UnsafePtr<const void> broadPhaseLayers, UnsafePtr<const void> objectLayerPairs, UnsafePtr<const void> objectVsBroadPhase, UnsafePtr<const jolt_seam_filter> filter, UnsafePtr<const void> shape, UnsafePtr<const JPH_Vec3> position, UnsafePtr<const JPH_Quat> rotation, UnsafePtr<const JPH_Vec3> direction, UnsafePtr<jolt_seam_hit> hit);

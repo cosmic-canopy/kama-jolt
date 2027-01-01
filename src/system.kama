@@ -375,7 +375,7 @@ type resource PhysicsSystem {
     // has no shape.
     public unsafe const fn Optional<ShapeSubType> shapeSubType(BodyId body)
     {
-        UnsafeConstPtr shape = JPH_BodyInterface_GetShape(bodyInterface: this.bodies, bodyId: body.raw());
+        UnsafePtr<const void> shape = JPH_BodyInterface_GetShape(bodyInterface: this.bodies, bodyId: body.raw());
         if (shape == null) { return Optional::None; }
         return Optional::Some(value: Shape::subTypeAt(handle: shape));
     }
@@ -516,8 +516,8 @@ type resource PhysicsSystem {
             panic(msg: "PhysicsSystem.addCharacterWithInnerBody: no such object layer");
         }
         UnsafePtr ch = this.makeCharacter(shape: shape.raw(), settings: settings, position: position, rotation: rotation,
-            innerShape: cast<UnsafeConstPtr>(innerBodyShape.raw()), innerLayer: innerBodyLayer);
-        if (JPH_CharacterVirtual_GetInnerBodyID(character: cast<UnsafeConstPtr>(ch)) == JPH_INVALID_BODY_ID) {
+            innerShape: cast<UnsafePtr<const void>>(innerBodyShape.raw()), innerLayer: innerBodyLayer);
+        if (JPH_CharacterVirtual_GetInnerBodyID(character: cast<UnsafePtr<const void>>(ch)) == JPH_INVALID_BODY_ID) {
             JPH_CharacterBase_Destroy(character: ch);
             return Result::Err(error: PhysicsError::BodyLimit);
         }
@@ -670,7 +670,7 @@ type resource PhysicsSystem {
     // Its inner body, or an invalid id when it was made without one.
     public unsafe const fn BodyId characterInnerBody(CharacterId character)
     {
-        UnsafeConstPtr ch = cast<UnsafeConstPtr>(this.characterAt(character: character));
+        UnsafePtr<const void> ch = cast<UnsafePtr<const void>>(this.characterAt(character: character));
         return BodyId.fromRaw(raw: JPH_CharacterVirtual_GetInnerBodyID(character: ch));
     }
 
@@ -701,9 +701,9 @@ type resource PhysicsSystem {
         JPH_Vec3 o = toJolt(v: origin);
         JPH_Vec3 d = toJolt(v: direction);
         jolt_seam_hit h = jolt_seam_hit.zero();
-        bool met = jolt_seam_cast_ray(system: cast<UnsafeConstPtr>(this.system),
-            broadPhaseLayers: cast<UnsafeConstPtr>(this.layers.trees()), objectLayerPairs: cast<UnsafeConstPtr>(this.layers.pairs()),
-            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layers.layerVsTree()), filter: addr(of: f), origin: addr(of: o),
+        bool met = jolt_seam_cast_ray(system: cast<UnsafePtr<const void>>(this.system),
+            broadPhaseLayers: cast<UnsafePtr<const void>>(this.layers.trees()), objectLayerPairs: cast<UnsafePtr<const void>>(this.layers.pairs()),
+            objectVsBroadPhase: cast<UnsafePtr<const void>>(this.layers.layerVsTree()), filter: addr(of: f), origin: addr(of: o),
             direction: addr(of: d), hit: addr(of: h));
         if (!met) { return Optional::None; }
         return Optional::Some(value: RayHit.of(body: BodyId.fromRaw(raw: h.body), part: partOf(raw: h.part), fraction: h.fraction,
@@ -724,18 +724,18 @@ type resource PhysicsSystem {
         JPH_Quat r = JPH_Quat.of(x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w);
         JPH_Vec3 d = toJolt(v: direction);
         jolt_seam_hit h = jolt_seam_hit.zero();
-        bool met = jolt_seam_cast_shape(system: cast<UnsafeConstPtr>(this.system),
-            broadPhaseLayers: cast<UnsafeConstPtr>(this.layers.trees()), objectLayerPairs: cast<UnsafeConstPtr>(this.layers.pairs()),
-            objectVsBroadPhase: cast<UnsafeConstPtr>(this.layers.layerVsTree()), filter: addr(of: f),
-            shape: cast<UnsafeConstPtr>(shape.raw()), position: addr(of: p), rotation: addr(of: r), direction: addr(of: d),
+        bool met = jolt_seam_cast_shape(system: cast<UnsafePtr<const void>>(this.system),
+            broadPhaseLayers: cast<UnsafePtr<const void>>(this.layers.trees()), objectLayerPairs: cast<UnsafePtr<const void>>(this.layers.pairs()),
+            objectVsBroadPhase: cast<UnsafePtr<const void>>(this.layers.layerVsTree()), filter: addr(of: f),
+            shape: cast<UnsafePtr<const void>>(shape.raw()), position: addr(of: p), rotation: addr(of: r), direction: addr(of: d),
             hit: addr(of: h));
         if (!met) { return Optional::None; }
         return Optional::Some(value: ShapeHit.of(body: BodyId.fromRaw(raw: h.body), part: partOf(raw: h.part), fraction: h.fraction,
             point: fromJolt(v: h.point), normal: fromJolt(v: h.normal), penetrationDepth: h.penetrationDepth));
     }
 
-    unsafe fn UnsafePtr makeCharacter(UnsafeConstPtr shape, CharacterVirtualSettings settings, F32Vec3 position, F32Quat rotation,
-        UnsafeConstPtr innerShape, uint32 innerLayer)
+    unsafe fn UnsafePtr makeCharacter(UnsafePtr<const void> shape, CharacterVirtualSettings settings, F32Vec3 position, F32Quat rotation,
+        UnsafePtr<const void> innerShape, uint32 innerLayer)
     {
         if (this.nextCharacter == 0xFFFFFFFF) { panic(msg: "PhysicsSystem: every character id has been given out"); }
         JPH_CharacterBaseSettings b = JPH_CharacterBaseSettings.zero();
@@ -877,8 +877,8 @@ type resource ObjectLayers {
 
     const fn uint32 count() { return cast<uint32>(this.byId.length()); }
     const fn uint32 treeCount() { return this.treeLimit; }
-    unsafe const fn bool collides(uint32 a, uint32 b) { return jolt_seam_layers_collides(layers: cast<UnsafeConstPtr>(this.table), a: a, b: b); }
-    unsafe const fn uint32 treeOf(uint32 layer) { return jolt_seam_layers_tree(layers: cast<UnsafeConstPtr>(this.table), layer: layer); }
+    unsafe const fn bool collides(uint32 a, uint32 b) { return jolt_seam_layers_collides(layers: cast<UnsafePtr<const void>>(this.table), a: a, b: b); }
+    unsafe const fn uint32 treeOf(uint32 layer) { return jolt_seam_layers_tree(layers: cast<UnsafePtr<const void>>(this.table), layer: layer); }
 
     // The layers whose groups share one with `groups`, ascending as the seam's set filter searches them, for a query by
     // groups: each group's list marked in a set of layers, read back in order, so a layer in two of them is named once.
@@ -899,9 +899,9 @@ type resource ObjectLayers {
         return found;
     }
 
-    unsafe const fn UnsafePtr trees() { return jolt_seam_layers_trees(layers: cast<UnsafeConstPtr>(this.table)); }
-    unsafe const fn UnsafePtr pairs() { return jolt_seam_layers_pairs(layers: cast<UnsafeConstPtr>(this.table)); }
-    unsafe const fn UnsafePtr layerVsTree() { return jolt_seam_layers_layer_vs_tree(layers: cast<UnsafeConstPtr>(this.table)); }
+    unsafe const fn UnsafePtr trees() { return jolt_seam_layers_trees(layers: cast<UnsafePtr<const void>>(this.table)); }
+    unsafe const fn UnsafePtr pairs() { return jolt_seam_layers_pairs(layers: cast<UnsafePtr<const void>>(this.table)); }
+    unsafe const fn UnsafePtr layerVsTree() { return jolt_seam_layers_layer_vs_tree(layers: cast<UnsafePtr<const void>>(this.table)); }
     unsafe fn void handOver() { jolt_seam_layers_hand_over(layers: this.table); }
 }
 

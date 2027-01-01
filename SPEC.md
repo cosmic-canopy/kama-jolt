@@ -108,9 +108,9 @@ a shape may be dropped once they are made, and one shape may serve any number.
 | `ctor Result<Shape, PhysicsError> boxWith(F32Vec3 halfExtent, float32 convexRadius)` | a radius below 0, or a half extent not above it on every axis, or either not finite |
 | `ctor Result<Shape, PhysicsError> sphere(float32 radius)` | a radius not above 0, or not finite |
 | `ctor Result<Shape, PhysicsError> capsule(float32 halfHeightOfCylinder, float32 radius)` | either not above 0, or not finite: a capsule of no height is a sphere, which `sphere` makes |
-| `ctor Result<Shape, PhysicsError> convexHull(ConstView<F32Vec3> points)` | a point not finite, before Jolt sees it; and as Jolt refuses it, fewer than three points, points on one line, or a hull it cannot build within its tolerance |
-| `ctor Result<Shape, PhysicsError> convexHullWith(ConstView<F32Vec3> points, float32 maxConvexRadius)` | a radius below 0, or not finite; and what `convexHull` refuses |
-| `ctor Result<Shape, PhysicsError> mesh(ConstView<F32Vec3> vertices, ConstView<uint32> indices)` | indices not three to a triangle, an index past the vertices, or a vertex not finite, before Jolt sees them; and as Jolt refuses it, no triangle left once it drops each degenerate or repeated one, or a mesh too big for its sub shape ids |
+| `ctor Result<Shape, PhysicsError> convexHull(View<const F32Vec3> points)` | a point not finite, before Jolt sees it; and as Jolt refuses it, fewer than three points, points on one line, or a hull it cannot build within its tolerance |
+| `ctor Result<Shape, PhysicsError> convexHullWith(View<const F32Vec3> points, float32 maxConvexRadius)` | a radius below 0, or not finite; and what `convexHull` refuses |
+| `ctor Result<Shape, PhysicsError> mesh(View<const F32Vec3> vertices, View<const uint32> indices)` | indices not three to a triangle, an index past the vertices, or a vertex not finite, before Jolt sees them; and as Jolt refuses it, no triangle left once it drops each degenerate or repeated one, or a mesh too big for its sub shape ids |
 
 A capsule stands about its centre along Y, its whole height 2 × (`halfHeightOfCylinder` + `radius`).
 

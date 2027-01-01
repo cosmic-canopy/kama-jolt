@@ -24,7 +24,7 @@
 
 import {
     std::math::F32Vec3,
-    std::collections::ConstView,
+    std::collections::View,
     std::collections::DynamicArray,
     PhysicsError,
     PhysicsSystem,
@@ -122,14 +122,14 @@ type resource Shape {
     // not finite, before Jolt sees it, and as Jolt refuses it: fewer than three points, points on one line, or a hull it
     // cannot build within its tolerance. A hull is convex: its density is Jolt's 1,000 kg/m³ until set, and a body that
     // moves weighs the hull's own volume, never its bounds'.
-    public ctor Result<Shape, PhysicsError> convexHull(ConstView<F32Vec3> points)
+    public ctor Result<Shape, PhysicsError> convexHull(View<const F32Vec3> points)
     {
         return Shape.convexHullWith(points: points, maxConvexRadius: CONVEX_RADIUS);
     }
 
     // `convexHull` rounded by up to `maxConvexRadius`, 0 for sharp edges, as `boxWith`'s are. Refused as `convexHull` is,
     // and for a radius below 0 or not finite.
-    public unsafe ctor Result<Shape, PhysicsError> convexHullWith(ConstView<F32Vec3> points, float32 maxConvexRadius)
+    public unsafe ctor Result<Shape, PhysicsError> convexHullWith(View<const F32Vec3> points, float32 maxConvexRadius)
     {
         bool started = JPH_Init();
         if (!roundable(radius: maxConvexRadius)) { return Result::Err(error: PhysicsError::ShapeFailed); }
@@ -161,7 +161,7 @@ type resource Shape {
     // Jolt drops each degenerate or repeated triangle, and refuses a mesh with none left, or too big for its sub shape
     // ids. A mesh has no volume, so no density and no mass: a body that moves cannot take it (`PhysicsSystem.addBody`,
     // `setShape`), as Jolt cannot weigh it.
-    public unsafe ctor Result<Shape, PhysicsError> mesh(ConstView<F32Vec3> vertices, ConstView<uint32> indices)
+    public unsafe ctor Result<Shape, PhysicsError> mesh(View<const F32Vec3> vertices, View<const uint32> indices)
     {
         bool started = JPH_Init();
         if (indices.length() % 3 != 0) { return Result::Err(error: PhysicsError::ShapeFailed); }
@@ -289,7 +289,7 @@ type resource Shape {
 
     // The sub type of the shape at `handle`, as Jolt numbers them (EShapeSubType). One this package makes no shape of is
     // a broken pin of Jolt, never a program's input, so it panics.
-    static unsafe fn ShapeSubType subTypeAt(UnsafeConstPtr handle)
+    static unsafe fn ShapeSubType subTypeAt(UnsafePtr<const void> handle)
     {
         int32 n = JPH_Shape_GetSubType(shape: handle);
         if (n == 0) { return ShapeSubType::Sphere; }
