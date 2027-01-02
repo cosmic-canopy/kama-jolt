@@ -177,7 +177,7 @@ is. On a body a slab sharp edges are worse, 37% as far at worst against 57%, so 
 all natively in debug, none failed. JOLT-3 keeps the cylinder, the height field, and a mutable compound changed in place.
 
 **Which part of a body a query met (JOLT-23, 2026-12-31, the Windows box, on kyoten's pin 0.9.1232), for kyoten's ray
-query** (its physics.md § Decided, 2026-12-31, questions 65 and 66), in 0.1.5, not published yet (JOLT-24): `RayHit.part`
+query** (its physics.md § Decided, 2026-12-31, questions 65 and 66), in 0.1.5, published 2027-01-02 (JOLT-24, retired): `RayHit.part`
 and `ShapeHit.part`, from the sub shape id Jolt's hit carries, which the seam read for the normal and dropped. A place in
 the compound and not Jolt's id, since a program knows its shapes by the order it added them; Jolt keeps that order in a
 static compound too, sorting only its tree. 6 cases, five red on a seam that named none, 344 in all natively in debug, none
